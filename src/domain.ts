@@ -127,6 +127,20 @@ export function supply(x: Plan) {
     x.staff.reduce((n, e) => n + quotaOff(x, e), 0)
   );
 }
+export function requestProgress(x: Plan) {
+  const missing = x.staff.filter((p) => !x.requests[p.id]);
+  const rows = days(x.month).map((day) => {
+    const wantsOff = (p: Person) => x.requests[p.id]?.dates.includes(day);
+    const count = x.staff.filter(wantsOff).length;
+    const capacity = Math.max(0, x.staff.length - Math.max(1, needed(x, day)));
+    const managers = x.staff.filter((p) => p.role === "manager");
+    const manager = managers.length > 0 && managers.every(wantsOff);
+    // One manager staying on duty can also resolve one place over capacity.
+    const excess = Math.max(count - capacity, manager ? 1 : 0);
+    return { day, count, capacity, excess, manager };
+  });
+  return { submitted: x.staff.length - missing.length, missing, days: rows.filter((r) => r.count > 0) };
+}
 export function conflicts(x: Plan) {
   return days(x.month).filter((d) => {
     let on = x.staff.filter((e) => !x.requests[e.id]?.dates.includes(d));
