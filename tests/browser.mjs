@@ -9,6 +9,7 @@ const click = (name) => p.getByRole("button", { name, exact: true }).click();
 const role = (id) => p.getByLabel("체험 계정").selectOption(id);
 try {
   await p.goto(process.env.URL || "http://127.0.0.1:5191/");
+  await click("초안 확인");
   await p.getByText("편성 요약").waitFor();
   await p.evaluate(() => document.fonts.ready);
   if (process.env.W)
@@ -29,7 +30,7 @@ try {
   assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
   await role("admin");
   await click("다음 달");
-  await p.locator("header").getByText("운영 설정").click();
+  await p.locator("header").getByText("근무 조건").click();
   await p.locator("input[type=date]").first().fill("2020-01-01");
   await p.locator("input[type=date]").last().fill("2035-01-01");
   await click("검증 후 접수 설정");

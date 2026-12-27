@@ -1,8 +1,10 @@
+import { AdminHome, Conditions } from "./AdminHome";
 import { invite, session, staffKey } from "./store";
 import { Accounts, Login, Connect } from "./accounts";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  House,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -34,7 +36,9 @@ import {
   dow,
   needed,
   issues,
-  supply,
+  workflow,
+  preflight,
+  checkResult,
   solve,
   empty,
   conflicts,
@@ -55,8 +59,8 @@ const stages = {
   draft: "검토 중",
   published: "공개 완료",
 };
-const tabs = ["근무표", "휴무 신청", "직원 관리", "운영 설정"];
-const icons = [CalendarDays, ClipboardList, Users, Settings2];
+const tabs = ["근무표", "휴무 신청", "직원 관리", "근무 조건", "홈"];
+const icons = [CalendarDays, ClipboardList, Users, Settings2, House];
 const toggle = (a: number[], d: number) =>
   a.includes(d) ? a.filter((i) => i !== d) : [...a, d].sort((a, b) => a - b);
 const nameMonth = (m: string) =>
@@ -81,7 +85,7 @@ function App() {
       if (event === "SIGNED_OUT") {
         recover(false);
         set(null);
-        go(0);
+        go(4);
       }
       user(s?.user.id || "");
     });
@@ -93,7 +97,8 @@ function App() {
   const [v, refresh] = useState(0);
   const [state, set] = useState<State | null>(null),
     [error, err] = useState("");
-  const [page, go] = useState(0);
+  const [selected, go] = useState(4);
+  const page = selected === 4 && state && !state.admin ? 0 : selected;
   const [busy, wait] = useState(false);
   const reload = () => {
     set(null);
@@ -128,7 +133,8 @@ function App() {
     team = state?.team || [];
   const nav = (
     <div className="nav">
-      {tabs.slice(0, admin ? 4 : 2).map((t, i) => {
+      {(admin ? [4, 0, 1, 2, 3] : [0, 1]).map((i) => {
+        const t = tabs[i];
         const Icon = icons[i];
         return (
           <button
@@ -161,7 +167,7 @@ function App() {
                   onChange={(e) => {
                     set(null);
                     user(e.target.value);
-                    go(0);
+                    go(e.target.value === "admin" ? 4 : 0);
                   }}
                 >
                   <option value="admin">관리자</option>
@@ -214,9 +220,12 @@ function App() {
         <div className="heading">
           <div className="flex">
             <h1>{tabs[page]}</h1>
+            {admin && !state?.plan && <span className="stage">조건 설정</span>}
             {state?.plan && (
               <span className={"stage " + state.plan.phase}>
-                {stages[state.plan.phase]}
+                {admin
+                  ? workflow(state.plan, today()).label
+                  : stages[state.plan.phase]}
               </span>
             )}
           </div>
@@ -350,24 +359,20 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
     if (action === "open") go(0);
     refresh();
   };
+  const [checked, setChecked] = useState<{
+    plan: Plan;
+    result: ReturnType<typeof checkResult>;
+  }>();
   const pre = async () => {
-    if (
-      !x.start ||
-      !x.end ||
-      x.start > x.end ||
-      x.staff.some(
-        (e) =>
-          !e.name.trim() ||
-          !Number.isInteger(e.quota) ||
-          e.quota < 0 ||
-          e.quota > (e.role === "part" ? 7 : ds.length),
-      ) ||
-      [x.min, ...Object.values(x.overrides)].some(
-        (i) => !Number.isInteger(i) || i < 1,
-      )
-    )
-      throw Error("신청 기간과 인원·횟수를 확인하세요.");
-    await solve(x, true);
+    if (preflight(x).state !== "necessary") return false;
+    try {
+      await solve(x, true);
+      setChecked({ plan: x, result: checkResult(null) });
+      return true;
+    } catch (error) {
+      setChecked({ plan: x, result: checkResult(error) });
+      return false;
+    }
   };
   const schedule = () =>
     run(async () => {
@@ -392,7 +397,7 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
       <div className="actions">
         {setup ? (
           <button className="primary" onClick={() => go(3)}>
-            운영 설정
+            근무 조건 설정
             <ArrowRight />
           </button>
         ) : x.phase === "open" ? (
@@ -525,18 +530,48 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
           {notice}
         </p>
       )}
-      {page >= 2 && admin ? (
+      {admin && page !== 4 && page !== 2 && (
+        <ol className="flow-steps" aria-label="근무월 진행 단계">
+          {["근무 조건", "휴무 신청", "편성·검토", "확정"].map((label, i) => {
+            const current = setup
+              ? 0
+              : x.phase === "open"
+                ? 1
+                : published
+                  ? 3
+                  : 2;
+            return (
+              <li
+                key={label}
+                aria-current={current === i ? "step" : undefined}
+                className={i < current ? "done" : ""}
+              >
+                {i + 1}. {label}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {admin && page === 4 ? (
+        <AdminHome plan={x} today={today()} go={go} />
+      ) : page >= 2 && admin ? (
         <div className="card config">
           {page === 2 && db && <Accounts />}
-          <h2>{page === 2 ? "월별 참여 직원" : "월별 운영 조건"}</h2>
+          <h2>{page === 2 ? "월별 참여 직원" : "월별 근무 조건"}</h2>
           {setup && (
             <p>설정과 직원 변경은 검증 후 접수 설정 시 함께 저장됩니다.</p>
           )}
           {!setup && (
             <p>
-              접수를 시작한 달의 운영 조건은 잠겨 있습니다. 다음 달에서 새
+              접수를 시작한 달의 근무 조건은 잠겨 있습니다. 다음 달에서 새
               조건을 설정하세요.
             </p>
+          )}
+          {page === 3 && (
+            <Conditions
+              plan={x}
+              result={checked?.plan === x ? checked.result : undefined}
+            />
           )}
           <fieldset disabled={!setup}>
             {page === 2 ? (
@@ -622,7 +657,7 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
                   </div>
                 )}
                 <button className="primary" onClick={() => go(3)}>
-                  운영 설정으로
+                  근무 조건으로
                   <ArrowRight />
                 </button>
               </>
@@ -687,9 +722,6 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
                   ))}
                 </div>
                 <div className="flex">
-                  <b>
-                    직원 {staff.length}명 · {supply(x)}인일 여유
-                  </b>
                   <button className="outline" onClick={() => go(2)}>
                     직원 관리
                   </button>
@@ -698,7 +730,9 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
                     onClick={() =>
                       run(async () => {
                         await pre();
-                        say("필수 조건을 만족하는 근무표를 확인했습니다.");
+                        document
+                          .querySelector(".conditions")
+                          ?.scrollIntoView({ block: "center" });
                       })
                     }
                   >
@@ -708,14 +742,19 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
                     className="primary"
                     onClick={() =>
                       run(async () => {
-                        if (x.end < today())
+                        if (x.end && x.end < today())
                           throw Error(
                             "신청 종료일이 지났습니다. 날짜를 변경하세요.",
                           );
-                        await pre();
+                        if (!(await pre())) {
+                          document
+                            .querySelector(".conditions")
+                            ?.scrollIntoView({ block: "center" });
+                          return;
+                        }
                         if (
                           confirm(
-                            "운영 조건을 저장하고 지정한 기간에 신청을 받을까요?",
+                            "근무 조건을 저장하고 지정한 기간에 신청을 받을까요?",
                           )
                         )
                           await commit("open", x);
