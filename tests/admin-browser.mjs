@@ -43,6 +43,8 @@ try {
     }
     await p.getByText("미신청 2명").waitFor();
     await fits();
+    const box = await p.locator(".nav").boundingBox();
+    assert(box.y < 100);
     await capture("home");
     assert.deepEqual(await p.locator(".nav button").allTextContents(), [
       "홈",
@@ -54,13 +56,17 @@ try {
     await click("신청 현황 보기");
     await p.locator(".board").waitFor();
     await click("근무 조건");
-    assert(await p.getByLabel("신청 시작일").isDisabled());
+    assert(await p.getByLabel("신청 시작일").isEnabled());
     await click("홈");
     await click("다음 달");
     await click("근무 조건 설정");
     await p.getByText(/기본 조건 통과/).waitFor();
     await fits();
     await capture("conditions");
+    await click("성수기");
+    await p.getByLabel("최소 근무 인원", { exact: true }).fill("7");
+    await click("하루 최소 5명으로 조정");
+    await click("비수기");
     await click("9일 5명");
     await click("이날 최소 근무 인원 증가");
     await capture("dialog");

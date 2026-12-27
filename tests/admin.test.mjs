@@ -66,3 +66,15 @@ test("기본 인원 일괄 적용, 하루 예외와 기본값 복원, 전원 출
   assert.equal(needed(c, 9), 4);
   assert.equal(needed({ ...c, ...dailyChange(c, 10, 4, false) }, 10), 4);
 });
+
+test("두 시즌 인원 독립 설정 및 조정안 적용", async () => {
+  const { seasonChange, suggestMin } = await import("../src/domain.ts");
+  let x = { ...sample(), phase: "setup", season: "off", min: 4 };
+  x = { ...x, ...seasonChange(x, "peak", 7) };
+  assert.equal(x.min, 7);
+  assert.equal(suggestMin(x), 5);
+  x = { ...x, ...seasonChange(x, "off") };
+  assert.equal(x.min, 4);
+  assert.equal(seasonChange(x, "peak").min, 7);
+  assert.equal(suggestMin(x), null);
+});

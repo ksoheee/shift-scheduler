@@ -126,6 +126,16 @@ function App() {
   const [selected, go] = useState(tour ? (preview === "setup" ? 3 : 0) : 4);
   const page = selected === 4 && state && !state.admin ? 0 : selected;
   const [busy, wait] = useState(false);
+  const [date, setDate] = useState(today);
+  useEffect(() => {
+    const tick = () => setDate(today());
+    const timer = setInterval(tick, 15000);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", tick);
+    };
+  }, []);
   const reload = () => {
     set(null);
     refresh((i) => i + 1);
@@ -283,7 +293,7 @@ function App() {
             {page < 5 && page !== 3 && state?.plan && (
               <span className={"stage " + state.plan.phase}>
                 {admin
-                  ? workflow(state.plan, today()).label
+                  ? workflow(state.plan, date).label
                   : stages[state.plan.phase]}
               </span>
             )}
@@ -357,7 +367,11 @@ type Props = {
 };
 function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
   const { admin, me, team } = state;
-  const [x, edit] = useState<Plan>(() => state.plan || initial(m, team));
+  const [current, edit] = useState<Plan>(() => state.plan || initial(m, team));
+  const x: Plan =
+    current.phase === "open" && today() > current.end
+      ? { ...current, phase: "closed" }
+      : current;
   const [r, request] = useState<RequestData>(x.requests[me] || empty());
   const [d, day] = useState(0),
     [list, layout] = useState(false),
@@ -388,8 +402,8 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
     staff.filter((e) => requests(e).dates.includes(n));
   const all = staff.flatMap((e) => requests(e).dates.map((n) => ({ e, n })));
   const missed = all.filter(({ e, n }) => !off[e.id]?.includes(n));
-  const errors = has ? issues(x, off) : [];
-  const warnings = conflicts(x);
+  const errors = admin && has ? issues(x, off) : [];
+  const warnings = admin ? conflicts(x) : [];
   const percent = all.length
     ? Math.round(100 * (1 - missed.length / all.length))
     : 0;
@@ -417,14 +431,14 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
   };
   const commit = async (action: Action, payload: unknown = {}) => {
     await save(x, me, action, payload);
-    if (action === "open") go(0);
+    if (action === "open" || action === "conditions") go(0);
     refresh();
   };
   const [checked, setChecked] = useState<{
     plan: Plan;
     result: ReturnType<typeof checkResult>;
   }>();
-  const pre = async () => {
+  const pre = async (x: Plan) => {
     if (preflight(x).state !== "necessary") return false;
     try {
       await solve(x, true);
@@ -440,7 +454,18 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
       if (draft && !confirm("현재 초안을 새 편성으로 바꿀까요?")) return;
       await commit("draft", await solve(x));
     });
+  const self = staff.find((p) => p.id === me);
+  const limit = self && self.role !== "part" ? self.quota : undefined;
   const selectDate = (n: number) => {
+    if (x.mandatory.includes(n)) return;
+    if (
+      !r.dates.includes(n) &&
+      limit !== undefined &&
+      r.dates.length >= limit
+    ) {
+      say("월 휴무 " + limit + "일까지만 신청할 수 있습니다.");
+      return;
+    }
     const dates = toggle(r.dates, n);
     let notes = { ...r.notes };
     if (!dates.includes(n)) delete notes[n];
@@ -534,6 +559,7 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
                   (selected ? "selected " : "") +
                   (mandatory ? "forced" : "")
                 }
+                disabled={isReq && canApply && mandatory}
                 onClick={() => (isReq && canApply ? selectDate(n) : open(n))}
                 aria-label={n + "일 " + people.map((e) => e.name).join(" ")}
               >
@@ -614,22 +640,26 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
         <Conditions
           plan={x}
           patch={patch}
-          result={checked?.plan === x ? checked.result : undefined}
+          result={checked}
           back={() => go(0)}
-          verify={() =>
+          verify={(x) =>
             run(async () => {
-              await pre();
+              await pre(x);
             })
           }
-          finish={() =>
+          finish={(x) =>
             run(async () => {
-              if (x.end < today())
+              if (x.phase === "setup" && x.end < today())
                 throw Error("신청 종료일이 지났습니다. 날짜를 변경하세요.");
               if (
-                (await pre()) &&
-                confirm("근무 조건을 저장하고 지정한 기간에 신청을 받을까요?")
+                (await pre(x)) &&
+                confirm(
+                  x.phase === "setup"
+                    ? "근무 조건을 저장하고 지정한 기간에 신청을 받을까요?"
+                    : "기존 휴무 신청은 기록에 남기고 변경된 근무 조건을 적용할까요?",
+                )
               )
-                await commit("open", x);
+                await commit(x.phase === "setup" ? "open" : "conditions", x);
             })
           }
         />
@@ -640,12 +670,7 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
           {setup && (
             <p>설정과 직원 변경은 검증 후 접수 설정 시 함께 저장됩니다.</p>
           )}
-          {!setup && (
-            <p>
-              접수를 시작한 달의 근무 조건은 잠겨 있습니다. 다음 달에서 새
-              조건을 설정하세요.
-            </p>
-          )}
+          {!setup && <p>접수를 시작한 달의 참여 직원은 변경할 수 없습니다.</p>}
           <fieldset disabled={!setup}>
             {staff.map((e) => (
               <div className="staffrow" key={e.id}>
@@ -788,7 +813,7 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
               </div>
             </section>
             <aside>
-              {status && (
+              {status && admin && (
                 <section className="card panel">
                   <div className="split">
                     <h2>편성 요약</h2>
@@ -825,6 +850,12 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
               {isReq && participates && (
                 <section className="card panel">
                   <h2>내 휴무 신청 · {r.dates.length}일</h2>
+                  {self && (
+                    <p>
+                      {self.role === "part" ? "주 출근" : "월 휴무"}{" "}
+                      {self.quota}일
+                    </p>
+                  )}
                   <p>
                     {x.start} ~ {x.end}
                   </p>
@@ -848,22 +879,28 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
                         </button>
                       ))}
                     </div>
-                    {r.dates.map((n) => (
-                      <label className="reason" key={n}>
-                        {n}일
-                        <input
-                          maxLength={240}
-                          placeholder="사유 (선택 · 관리자만 조회)"
-                          value={r.notes[n] || ""}
-                          onChange={(e) =>
-                            request({
-                              ...r,
-                              notes: { ...r.notes, [n]: e.target.value },
-                            })
-                          }
-                        />
-                      </label>
-                    ))}
+                    {r.dates.map((n) =>
+                      x.mandatory.includes(n) ? (
+                        <p key={n}>
+                          {n}일 · 전원 출근으로 변경됨 (기존 신청 보존)
+                        </p>
+                      ) : (
+                        <label className="reason" key={n}>
+                          {n}일
+                          <input
+                            maxLength={240}
+                            placeholder="사유 (선택 · 관리자만 조회)"
+                            value={r.notes[n] || ""}
+                            onChange={(e) =>
+                              request({
+                                ...r,
+                                notes: { ...r.notes, [n]: e.target.value },
+                              })
+                            }
+                          />
+                        </label>
+                      ),
+                    )}
                     <button
                       className="primary wide"
                       onClick={() =>
@@ -928,10 +965,12 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
                   >
                     <i className={color(e)}>{e.name[0]}</i>
                     <b>{e.name}</b>
-                    <small>{roleNames[e.role]}</small>
+                    {(admin || e.id === me) && (
+                      <small>{roleNames[e.role]}</small>
+                    )}
                     <span>
-                      {status ? off[e.id]?.length : requests(e).dates.length} /{" "}
-                      {quotaOff(x, e)}일
+                      {status ? off[e.id]?.length : requests(e).dates.length}
+                      {(admin || e.id === me) && " / " + quotaOff(x, e)}일
                     </span>
                   </button>
                 ))}
@@ -950,7 +989,8 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
           </button>
         </div>
         <p>
-          최소 {needed(x, d)}명 근무 {x.mandatory.includes(d) && "· 전원 출근"}
+          {admin && "최소 " + needed(x, d) + "명 근무 "}
+          {x.mandatory.includes(d) && "전원 출근"}
         </p>
         {staff.map((e) => (
           <div key={e.id} className="item">

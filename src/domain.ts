@@ -16,6 +16,8 @@ export type Plan = {
   phase: "setup" | "open" | "closed" | "draft" | "published";
   staff: Person[];
   min: number;
+  season?: Season;
+  seasonMin?: Partial<Record<Season, number>>;
   overrides: Record<number, number>;
   mandatory: number[];
   requests: Record<string, RequestData>;
@@ -270,8 +272,8 @@ export function workflow(x: Plan, today: string) {
     open: ["신청 접수", "휴무 신청을 받고 있어요", "신청 현황 보기", 0],
     expired: [
       "기간 종료",
-      "신청 기간이 끝났어요. 접수를 마감해 주세요",
-      "신청 현황 및 마감",
+      "신청 기간이 끝났어요. 근무표를 편성하세요",
+      "자동 편성으로",
       0,
     ],
     closed: [
@@ -395,4 +397,29 @@ export function dailyChange(x: Plan, day: number, value: number, all: boolean) {
   const mandatory = x.mandatory.filter((d) => d !== day);
   if (all) mandatory.push(day);
   return { overrides, mandatory: mandatory.sort((a, b) => a - b) };
+}
+
+export type Season = "peak" | "off";
+export function seasonChange(
+  x: Plan,
+  season: Season,
+  value?: number,
+): Partial<Plan> {
+  const seasonMin = { ...x.seasonMin, [x.season ?? "off"]: x.min };
+  const min = value ?? seasonMin[season] ?? x.min;
+  return {
+    season,
+    seasonMin: { ...seasonMin, [season]: min },
+    min,
+    ...(season === (x.season ?? "off") && value !== undefined
+      ? { overrides: {} }
+      : {}),
+  };
+}
+export function suggestMin(x: Plan) {
+  if (preflight(x).state !== "infeasible") return null;
+  for (let min = Math.min(x.staff.length, x.min - 1); min >= 1; min--) {
+    if (preflight({ ...x, min }).state === "necessary") return min;
+  }
+  return null;
 }

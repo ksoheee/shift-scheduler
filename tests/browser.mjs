@@ -22,7 +22,8 @@ try {
   await click("확정 및 공개");
   await p.getByText("공개 완료").waitFor();
   await role("C");
-  await p.getByText("편성 요약").waitFor();
+  await p.getByText("직원별 휴무", { exact: false }).waitFor();
+  assert.equal(await p.getByText("편성 요약").count(), 0);
   await p.setViewportSize({ width: 390, height: 844 });
   await p.waitForTimeout(250);
   if (process.env.W)

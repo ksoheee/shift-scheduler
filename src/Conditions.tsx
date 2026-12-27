@@ -9,7 +9,8 @@ import {
   AlertCircle,
 } from "lucide-react";
 import {
-  baseChange,
+  seasonChange,
+  suggestMin,
   dailyChange,
   days,
   dow,
@@ -62,23 +63,29 @@ function Counter({
 type Props = {
   plan: Plan;
   patch: (delta: Partial<Plan>) => void;
-  result?: ReturnType<typeof checkResult>;
-  verify: () => void;
-  finish: () => void;
+  result?: { plan: Plan; result: ReturnType<typeof checkResult> };
+  verify: (x: Plan) => void;
+  finish: (x: Plan) => void;
   back: () => void;
 };
 export function Conditions({
-  plan: x,
-  patch,
+  plan,
+  patch: parentPatch,
   result,
   verify,
   finish,
   back,
 }: Props) {
-  const locked = x.phase !== "setup",
+  const [revision, revise] = useState(plan);
+  const x = plan.phase === "setup" ? plan : revision;
+  const patch = (delta: Partial<Plan>) =>
+    plan.phase === "setup" ? parentPatch(delta) : revise({ ...x, ...delta });
+  const season = x.season ?? "off";
+  const suggestion = suggestMin(x);
+  const locked = x.phase === "draft" || x.phase === "published",
     r = preflight(x),
     invalid = r.state === "invalid",
-    outcome = result ?? r;
+    outcome = result?.plan === x ? result.result : r;
   const [day, pick] = useState(1),
     [value, set] = useState(x.min),
     [all, force] = useState(false);
@@ -95,13 +102,27 @@ export function Conditions({
     <div className="condition-layout">
       <fieldset disabled={locked} className="condition-main">
         <section className="card">
-          <h2>최소 근무 인원</h2>
+          <div className="condition-title">
+            <h2>최소 근무 인원</h2>
+            <div className="switch">
+              {(["peak", "off"] as const).map((key) => (
+                <button
+                  key={key}
+                  aria-pressed={season === key}
+                  className={season === key ? "chosen" : ""}
+                  onClick={() => patch(seasonChange(x, key))}
+                >
+                  {key === "peak" ? "성수기" : "비수기"}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="count-line">
             하루에 최소{" "}
             <Counter
               label="최소 근무 인원"
               value={x.min}
-              set={(n) => patch(baseChange(n))}
+              set={(n) => patch(seasonChange(x, season, n))}
             />
             명 근무
           </div>
@@ -226,8 +247,21 @@ export function Conditions({
               ))}
             </div>
           )}
+          {!locked && suggestion !== null && (
+            <button
+              className="outline wide"
+              onClick={() =>
+                patch({
+                  min: suggestion,
+                  seasonMin: { ...x.seasonMin, [season]: suggestion },
+                })
+              }
+            >
+              하루 최소 {suggestion}명으로 조정
+            </button>
+          )}
           {!locked && canCheck && (
-            <button className="outline wide" onClick={verify}>
+            <button className="outline wide" onClick={() => verify(x)}>
               사전 검증
             </button>
           )}
@@ -235,7 +269,7 @@ export function Conditions({
         <section className="card">
           {locked ? (
             <>
-              <p>접수 설정 후에는 근무 조건이 잠겨요.</p>
+              <p>자동 편성 후에는 근무 조건이 잠겨요.</p>
               <button className="outline wide" onClick={back}>
                 근무표 보기
               </button>
@@ -245,12 +279,18 @@ export function Conditions({
               <button
                 className="primary wide"
                 disabled={!canCheck}
-                onClick={finish}
+                onClick={() => finish(x)}
               >
                 <Check />
-                근무 조건 설정 완료
+                {x.phase === "setup"
+                  ? "근무 조건 설정 완료"
+                  : "근무 조건 변경 저장"}
               </button>
-              <small>편성을 검증한 뒤 신청 기간을 저장해요.</small>
+              <small>
+                {x.phase === "setup"
+                  ? "편성을 검증한 뒤 신청 기간을 저장해요."
+                  : "기존 신청 기록은 유지됩니다. 마감된 신청은 다시 열리지 않습니다."}
+              </small>
             </>
           )}
         </section>
@@ -279,6 +319,12 @@ export function Conditions({
             onChange={(e) => force(e.target.checked)}
           />
         </label>
+        {all &&
+          Object.values(x.requests).some((req) => req.dates.includes(day)) && (
+            <p className="warn">
+              이날의 기존 신청은 기록에 남고 전원 출근이 우선 적용됩니다.
+            </p>
+          )}
         <b>이날 최소 근무 인원</b>
         <div className="count-line">
           <Counter
