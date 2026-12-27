@@ -5,13 +5,16 @@ export function AdminHome({
   plan,
   today,
   go,
+  schedule,
 }: {
   plan: Plan;
   today: string;
   go: (page: number) => void;
+  schedule: () => void;
 }) {
   const current = workflow(plan, today);
   const missing = plan.staff.filter((p) => !plan.requests[p.id]);
+  const closed = current.key === "closed" || current.key === "expired";
   const intake = current.key === "open" || current.key === "expired";
   return (
     <section className="card admin-home">
@@ -32,10 +35,20 @@ export function AdminHome({
                       ? "신청 원본은 보존되며 공개 전까지 초안은 관리자에게만 보입니다."
                       : "근무표에서 날짜별 출근·휴무 명단을 확인할 수 있습니다."}
           </p>
-          <button className="primary" onClick={() => go(current.page)}>
-            {current.button}
-            <ArrowRight />
-          </button>
+          <div className="home-actions">
+            <button
+              className="primary"
+              onClick={() => (closed ? schedule() : go(current.page))}
+            >
+              {current.button}
+              <ArrowRight />
+            </button>
+            {closed && (
+              <button className="outline" onClick={() => go(1)}>
+                신청 내역 보기
+              </button>
+            )}
+          </div>
         </div>
         <div className="home-month" aria-hidden="true">
           <CalendarDays />

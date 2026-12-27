@@ -2,6 +2,7 @@ import { Conditions } from "./Conditions";
 import { History, Changes } from "./History";
 import "./conditions.css";
 import { AdminHome } from "./AdminHome";
+import { MyRequests, StaffHome } from "./StaffHome";
 import { invite, session, staffKey, tour, preview } from "./store";
 import { Accounts, Login, Connect } from "./accounts";
 import React, { useState, useEffect, useRef } from "react";
@@ -43,6 +44,8 @@ import {
   needed,
   issues,
   workflow,
+  monthPage,
+  monthSteps,
   preflight,
   checkResult,
   solve,
@@ -76,6 +79,7 @@ const tabs = [
   "홈",
   "변경 요청",
   "지난 근무표",
+  "내 요청",
 ];
 const icons = [
   CalendarDays,
@@ -85,6 +89,7 @@ const icons = [
   House,
   ArrowLeftRight,
   CalendarClock,
+  ClipboardList,
 ];
 const toggle = (a: number[], d: number) =>
   a.includes(d) ? a.filter((i) => i !== d) : [...a, d].sort((a, b) => a - b);
@@ -127,7 +132,6 @@ function App() {
   const [state, set] = useState<State | null>(null),
     [error, err] = useState("");
   const [selected, go] = useState(tour ? (preview === "setup" ? 3 : 0) : 4);
-  const page = selected === 4 && state && !state.admin ? 0 : selected;
   const [busy, wait] = useState(false);
   const [date, setDate] = useState(today);
   useEffect(() => {
@@ -170,21 +174,28 @@ function App() {
     return <Login recovery={recovery} done={() => recover(false)} />;
   const admin = state?.admin,
     team = state?.team || [];
+  const monthPlan = state && (state.plan || initial(m, state.team));
+  const isMonth = (i: number) => i === 0 || i === 1 || i === 3;
+  const page =
+    admin && monthPlan && isMonth(selected)
+      ? monthPage(monthPlan, date, selected)
+      : state && !admin && ![4, 0, 1, 7].includes(selected)
+        ? 4
+        : selected;
+  const menu = admin ? (isMonth(page) ? 0 : page) : page === 1 ? 4 : page;
   const nav = (
     <div className="nav">
-      {(admin ? [4, 0, 5, 6, 2] : [0, 1]).map((i) => {
-        const t = tabs[i];
+      {(admin ? [4, 0, 5, 6, 2] : [4, 0, 7]).map((i) => {
+        const t = !admin && i === 0 ? "캘린더" : tabs[i];
         const Icon = icons[i];
         return (
           <button
             disabled={busy}
-            className={
-              (admin && (page === 3 || page === 1) ? 0 : page) === i
-                ? "active"
-                : ""
-            }
+            className={menu === i ? "active" : ""}
             key={t}
-            onClick={() => go(i)}
+            onClick={() =>
+              go(admin && monthPlan && i === 0 ? monthPage(monthPlan, date) : i)
+            }
           >
             <Icon />
             {t}
@@ -210,7 +221,7 @@ function App() {
                   onChange={(e) => {
                     set(null);
                     user(e.target.value);
-                    go(e.target.value === "admin" ? 4 : 0);
+                    go(4);
                   }}
                 >
                   <option value="admin">관리자</option>
@@ -284,16 +295,16 @@ function App() {
         <div className="heading">
           <div className="flex">
             <h1>
-              {page === 3
-                ? state?.plan && state.plan.phase !== "setup"
-                  ? "근무 조건"
-                  : "근무 조건 정하기"
-                : tabs[page]}
+              {admin && isMonth(page)
+                ? "근무표"
+                : !admin && page === 0
+                  ? "캘린더"
+                  : tabs[page]}
             </h1>
-            {page < 5 && page !== 3 && admin && !state?.plan && (
+            {page !== 5 && page !== 6 && admin && !state?.plan && (
               <span className="stage">조건 설정</span>
             )}
-            {page < 5 && page !== 3 && state?.plan && (
+            {page !== 5 && page !== 6 && state?.plan && (
               <span className={"stage " + state.plan.phase}>
                 {admin
                   ? workflow(state.plan, date).label
@@ -301,7 +312,7 @@ function App() {
               </span>
             )}
           </div>
-          {page < 5 && (
+          {page !== 5 && page !== 6 && (
             <div className="flex month">
               <button
                 disabled={busy}
@@ -378,7 +389,8 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
     [filter, focus] = useState("");
   const [notice, say] = useState(""),
     [dirty, mark] = useState(false),
-    [newName, setName] = useState("");
+    [newName, setName] = useState(""),
+    [mine, showMine] = useState(false);
   const dayInKorea = today();
   useEffect(() => {
     if (x.phase === "open" && dayInKorea > x.end)
@@ -437,6 +449,8 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
   const commit = async (action: Action, payload: unknown = {}) => {
     await save(x, me, action, payload);
     if (action === "open" || action === "conditions") go(0);
+    if (action === "close" || action === "draft") go(0);
+    if (action === "request") go(4);
     refresh();
   };
   const [checked, setChecked] = useState<{
@@ -483,65 +497,61 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
       {e.name}
     </span>
   );
-  const buttons =
-    admin && !isReq ? (
-      <div className="actions">
-        {setup ? (
-          <button className="primary" onClick={() => go(3)}>
-            근무 조건 설정
-            <ArrowRight />
-          </button>
-        ) : x.phase === "open" ? (
-          <button
-            className="primary"
-            onClick={() =>
-              confirm("휴무 신청을 마감할까요?") && run(() => commit("close"))
-            }
-          >
-            신청 마감
-          </button>
-        ) : (
-          !published && (
-            <>
-              <button
-                className={draft ? "outline" : "primary"}
-                onClick={schedule}
-              >
-                <Sparkles />
-                {draft ? "다시 편성" : "자동 편성"}
-              </button>
-              {draft &&
-                (dirty ? (
-                  <button
-                    className="primary"
-                    onClick={() => run(() => commit("draft", off))}
-                  >
-                    초안 저장
-                  </button>
-                ) : (
-                  <button
-                    disabled={!!errors.length}
-                    className="primary"
-                    onClick={() =>
-                      confirm(
-                        "검토한 근무표를 직원에게 공개할까요? 공개 후에는 잠깁니다.",
-                      ) && run(() => commit("publish"))
-                    }
-                  >
-                    <Send />
-                    확정 및 공개
-                  </button>
-                ))}
-            </>
-          )
-        )}
-      </div>
-    ) : null;
+  const buttons = admin ? (
+    <div className="actions">
+      {setup ? (
+        <button className="primary" onClick={() => go(3)}>
+          근무 조건 설정
+          <ArrowRight />
+        </button>
+      ) : x.phase === "open" ? (
+        <button
+          className="primary"
+          onClick={() =>
+            confirm("휴무 신청을 마감할까요?") && run(() => commit("close"))
+          }
+        >
+          신청 마감
+        </button>
+      ) : (
+        !published && (
+          <>
+            <button
+              className={draft ? "outline" : "primary"}
+              onClick={schedule}
+            >
+              <Sparkles />
+              {draft ? "다시 편성" : "자동 편성"}
+            </button>
+            {draft &&
+              (dirty ? (
+                <button
+                  className="primary"
+                  onClick={() => run(() => commit("draft", off))}
+                >
+                  초안 저장
+                </button>
+              ) : (
+                <button
+                  disabled={!!errors.length}
+                  className="primary"
+                  onClick={() =>
+                    confirm(
+                      "검토한 근무표를 직원에게 공개할까요? 공개 후에는 잠깁니다.",
+                    ) && run(() => commit("publish"))
+                  }
+                >
+                  <Send />
+                  확정 및 공개
+                </button>
+              ))}
+          </>
+        )
+      )}
+    </div>
+  ) : null;
   const status = has && !isReq;
-  const progress =
-    admin && (x.phase === "open" || x.phase === "closed")
-      ? requestProgress(x)
-      : null;
+  const progress = admin && !setup ? requestProgress(x) : null;
   const details = (n: number) => (status ? rests(n) : asked(n));
   const calendar = (
     <div className="cal">
@@ -626,21 +636,43 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
           {notice}
         </p>
       )}
-      {admin && (page === 0 || page === 1) && (
-        <div className="month-nav">
-          <button className="outline" onClick={() => go(3)}>
-            근무 조건
-          </button>
-          <button className={isReq ? "chosen" : ""} onClick={() => go(1)}>
-            휴무 신청
-          </button>
-          <button className={!isReq ? "chosen" : ""} onClick={() => go(0)}>
-            {has ? "근무표 확인" : "신청 현황"}
-          </button>
-        </div>
+      {admin && (page === 0 || page === 1 || page === 3) && (
+        <nav className="month-steps" aria-label="근무월 진행 단계">
+          {monthSteps(x, today()).map((step, i) => (
+            <button
+              key={step.page}
+              className={step.done ? "done" : ""}
+              aria-current={page === step.page ? "step" : undefined}
+              disabled={!step.enabled}
+              onClick={() => {
+                showMine(false);
+                go(step.page);
+              }}
+            >
+              <i>
+                {step.done ? <Check /> : step.enabled ? i + 1 : <LockKeyhole />}
+              </i>
+              <span>
+                <b>{step.label}</b>
+                <small>{step.status}</small>
+              </span>
+            </button>
+          ))}
+        </nav>
+      )}
+      {!admin && page === 1 && (
+        <button className="back" onClick={() => go(4)}>
+          <ChevronLeft />
+          홈으로
+        </button>
+      )}
+      {admin && page === 1 && canApply && (
+        <button className="back" onClick={() => showMine(!mine)}>
+          {mine ? "신청 현황 보기" : "내 휴무 신청"}
+        </button>
       )}
       {admin && page === 4 ? (
-        <AdminHome plan={x} today={today()} go={go} />
+        <AdminHome plan={x} today={today()} go={go} schedule={schedule} />
       ) : admin && page === 5 ? (
         <Changes />
       ) : admin && page === 6 ? (
@@ -782,16 +814,18 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
             </button>
           </fieldset>
         </div>
-      ) : !admin && !published && !isReq ? (
-        <div className="card empty">
-          <CalendarDays />
-          <h2>근무표 공개 전입니다</h2>
-          <button className="primary" onClick={() => go(1)}>
-            휴무 신청 확인
-          </button>
-        </div>
-      ) : progress && !isReq ? (
-        <RequestStatus plan={x} progress={progress} actions={buttons} />
+      ) : page === 4 ? (
+        <StaffHome plan={x} me={me} today={today()} go={go} />
+      ) : page === 7 ? (
+        <MyRequests plan={x} me={me} today={today()} go={go} />
+      ) : progress && (isReq ? !mine : x.phase === "closed") ? (
+        <RequestStatus
+          plan={x}
+          progress={progress}
+          actions={buttons}
+          review={isReq}
+          go={go}
+        />
       ) : (
         <>
           <div className="workspace">
@@ -945,41 +979,26 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
                   </fieldset>
                 </section>
               )}
-              {admin && !progress && (
+              {admin && status && (
                 <section className="card panel">
                   <h2>
-                    {status ? "미반영 신청" : "신청 충돌"}{" "}
-                    <em>{status ? missed.length : warnings.length}</em>
+                    미반영 신청 <em>{missed.length}</em>
                   </h2>
-                  {status
-                    ? missed.map(({ e, n }) => (
-                        <button
-                          className="item"
-                          key={e.id + n}
-                          onClick={() => open(n)}
-                        >
-                          <i className={color(e)}>{e.name[0]}</i>
-                          <b>{e.name}</b>
-                          <span>
-                            {n}일 ({labels[dow(m, n) - 1]})
-                          </span>
-                          <ChevronRight />
-                        </button>
-                      ))
-                    : warnings.map((n) => (
-                        <button
-                          className="item"
-                          key={n}
-                          onClick={() => open(n)}
-                        >
-                          <TriangleAlert />
-                          {n}일 · {asked(n).length}명 신청
-                          <ChevronRight />
-                        </button>
-                      ))}
-                  {!(status ? missed : warnings).length && (
-                    <p>확인할 항목이 없습니다.</p>
-                  )}
+                  {missed.map(({ e, n }) => (
+                    <button
+                      className="item"
+                      key={e.id + n}
+                      onClick={() => open(n)}
+                    >
+                      <i className={color(e)}>{e.name[0]}</i>
+                      <b>{e.name}</b>
+                      <span>
+                        {n}일 ({labels[dow(m, n) - 1]})
+                      </span>
+                      <ChevronRight />
+                    </button>
+                  ))}
+                  {!missed.length && <p>확인할 항목이 없습니다.</p>}
                 </section>
               )}
               <section className="card panel">

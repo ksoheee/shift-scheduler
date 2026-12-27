@@ -6,8 +6,7 @@
 .home-lead,
 .home-links,
 .home-links button,
-.requirements div,
-.flow-steps {
+.requirements div {
   display: flex;
   align-items: center;
 }
@@ -79,28 +78,77 @@
 .conditions {
   background: #f5f7fb;
 }
-.flow-steps {
-  padding: 0;
-  margin: 0 0 16px;
-  list-style: none;
-  border-radius: 12px;
+.month-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.month-steps button {
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  text-align: left;
   background: white;
   border: 1px solid var(--line);
-  overflow: hidden;
+  border-radius: 16px;
 }
-.flow-steps li {
-  flex: 1;
-  text-align: center;
+.month-steps [aria-current] {
+  border-color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.month-steps i {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--blue);
+  background: #eef4ff;
+}
+.month-steps .done i {
+  color: #087b5a;
+  background: #dbf5e9;
+}
+.month-steps small {
+  display: block;
+  margin-top: 3px;
   color: var(--muted);
-  padding: 12px 0;
-  font-weight: 600;
 }
-.flow-steps li.done {
+.back {
+  margin-bottom: 12px;
   color: var(--blue);
 }
-.flow-steps [aria-current] {
-  background: var(--blue);
-  color: white;
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.home-actions button {
+  padding: 14px 20px;
+}
+.my-results {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.my-results li {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+}
+.my-results span {
+  font-weight: 600;
+}
+.my-results .missed {
+  color: #a34510;
+}
+.my-results .applied {
+  color: #087b5a;
 }
 .conditions {
   border-radius: 14px;
@@ -163,7 +211,16 @@
     gap: 4px;
     padding: 10px;
   }
-  .flow-steps li,
+  .month-steps {
+    gap: 6px;
+  }
+  .month-steps button {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 10px 8px;
+    font-size: 12px;
+  }
   .nav button {
     font-size: 12px;
   }

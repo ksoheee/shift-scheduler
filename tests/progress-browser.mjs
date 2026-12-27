@@ -70,7 +70,7 @@ try {
     await click("자동 편성으로");
     await p.getByText("특정 날짜 신청").waitFor();
     await p.getByLabel("체험 계정").selectOption("C");
-    await p.getByText("휴무 신청 확인", { exact: true }).waitFor();
+    await p.getByText(/근무표를 만들고 있어요/).waitFor();
     assert.equal(await p.locator(".request-progress").count(), 0);
     await fits();
     console.log(width, "admin + staff OK");

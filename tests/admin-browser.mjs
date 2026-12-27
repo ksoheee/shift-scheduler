@@ -15,6 +15,8 @@ try {
     p.setDefaultTimeout(4500);
     const click = (name) =>
       p.getByRole("button", { name, exact: true }).click();
+    const step = (name) =>
+      p.locator(".month-steps button").filter({ hasText: name });
     const fits = async () =>
       assert(
         await p.evaluate(
@@ -55,8 +57,14 @@ try {
     ]);
     await click("신청 현황 보기");
     await p.locator(".board").waitFor();
-    await click("근무 조건");
+    assert.equal(await step("휴무 신청").getAttribute("aria-current"), "step");
+    assert(await step("편성·확정").isDisabled());
+    await fits();
+    await capture("requests");
+    await step("근무 조건").click();
     assert(await p.getByLabel("신청 시작일").isEnabled());
+    await click("근무표");
+    await p.getByText("6 / 8명 제출").waitFor();
     await click("홈");
     await click("다음 달");
     await click("근무 조건 설정");
@@ -97,16 +105,29 @@ try {
     }
     await click("이전 달");
     await p.getByLabel("체험 계정").selectOption("C");
-    await p.getByText("휴무 신청 확인", { exact: true }).waitFor();
+    await p.getByText("신청했어요. 마감 전까지 고칠 수 있어요").waitFor();
+    assert.deepEqual(await p.locator(".nav button").allTextContents(), [
+      "홈",
+      "캘린더",
+      "내 요청",
+    ]);
+    await fits();
+    await capture("staff-home");
+    await click("캘린더");
+    await p.getByText("직원별 신청", { exact: false }).waitFor();
+    await click("내 요청");
+    await p.getByText("근무 교환", { exact: true }).waitFor();
+    await fits();
+    await click("홈");
     assert((await p.locator(".nav").boundingBox()).y < 100);
-    await click("휴무 신청 확인");
+    await click("신청 내용 고치기");
     assert(await p.locator(".cell.forced").first().isDisabled());
     assert.equal(
       await p.locator(".panel .item span").filter({ hasText: " / " }).count(),
       1,
     );
     assert.equal(
-      await p.locator(".admin-home, .conditions, .flow-steps").count(),
+      await p.locator(".admin-home, .conditions, .month-steps").count(),
       0,
     );
     await fits();

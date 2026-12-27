@@ -27,11 +27,6 @@
 .counter,
 .date-range,
 .all-toggle,
-.month-nav {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
 .condition-main small {
   margin-top: 12px;
   gap: 5px;
@@ -181,15 +176,6 @@
   padding-top: 14px;
   text-align: right;
 }
-.month-nav {
-  margin-bottom: 14px;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.month-nav .chosen {
-  background: #eaf0ff;
-  color: var(--blue);
-}
 .history > div {
   padding: 12px 0;
   display: flex;
@@ -239,10 +225,6 @@
   .date-range input {
     font-size: 12px;
     padding: 5px 2px;
-  }
-  .month-nav button {
-    font-size: 12px;
-    padding: 8px;
   }
   .nav button {
     white-space: nowrap;

@@ -21,9 +21,16 @@ type Props = {
   plan: Plan;
   progress: ReturnType<typeof requestProgress>;
   actions: ReactNode;
+  review: boolean;
+  go: (page: number) => void;
 };
-export function RequestStatus({ plan: x, progress, actions }: Props) {
-  const [review, setReview] = useState(false);
+export function RequestStatus({
+  plan: x,
+  progress,
+  actions,
+  review,
+  go,
+}: Props) {
   const [day, select] = useState<number | null>(null);
   const [feedback, setFeedback] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -61,7 +68,7 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
           · 신청이 몰린 날짜 {crowded.length}일 · 미신청 {missing.length}명
         </div>
         <div className="intake-tools">
-          <button className="outline" onClick={() => setReview(true)}>
+          <button className="outline" onClick={() => go(1)}>
             신청 내역 보기
           </button>
           {actions}
@@ -88,8 +95,8 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
         </div>
         <div className="intake-tools">
           {closed ? (
-            <button className="outline" onClick={() => setReview(false)}>
-              자동 편성으로
+            <button className="outline" onClick={() => go(0)}>
+              {x.phase === "closed" ? "자동 편성으로" : "근무표 보기"}
             </button>
           ) : (
             <>

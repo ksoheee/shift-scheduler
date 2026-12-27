@@ -49,7 +49,11 @@ export function shift(month: string, k: number) {
 }
 export type RosterAction = "add" | "block" | "reissue";
 
-export function changeRoster(plan: Plan, person: Person, action: RosterAction): Plan {
+export function changeRoster(
+  plan: Plan,
+  person: Person,
+  action: RosterAction,
+): Plan {
   if (plan.phase !== "setup" || action === "reissue") return plan;
   const present = plan.staff.some((p) => p.id === person.id);
   if (present === (action === "add")) return plan;
@@ -141,7 +145,11 @@ export function requestProgress(x: Plan) {
     const excess = Math.max(count - capacity, manager ? 1 : 0);
     return { day, count, capacity, excess, manager };
   });
-  return { submitted: x.staff.length - missing.length, missing, days: rows.filter((r) => r.count > 0) };
+  return {
+    submitted: x.staff.length - missing.length,
+    missing,
+    days: rows.filter((r) => r.count > 0),
+  };
 }
 export function conflicts(x: Plan) {
   return days(x.month).filter((d) => {
@@ -295,17 +303,17 @@ export function workflow(x: Plan, today: string) {
       "근무 조건 보기",
       3,
     ],
-    open: ["신청 접수", "휴무 신청을 받고 있어요", "신청 현황 보기", 0],
+    open: ["신청 접수", "휴무 신청을 받고 있어요", "신청 현황 보기", 1],
     expired: [
       "기간 종료",
       "신청 기간이 끝났어요. 근무표를 편성하세요",
-      "자동 편성으로",
+      "자동 편성 실행",
       0,
     ],
     closed: [
       "신청 마감",
       "신청을 바탕으로 근무표를 편성하세요",
-      "자동 편성으로",
+      "자동 편성 실행",
       0,
     ],
     draft: ["검토 중", "공개 전 근무표를 검토하세요", "초안 확인", 0],
@@ -318,6 +326,55 @@ export function workflow(x: Plan, today: string) {
   } as const;
   const [label, title, button, page] = steps[key];
   return { key, label, title, button, page };
+}
+
+export function monthSteps(x: Plan, today: string) {
+  const { key } = workflow(x, today);
+  const before = key === "setup" || key === "ready";
+  const editing = !before && key !== "open";
+  const submitted = x.staff.filter((e) => x.requests[e.id]).length;
+  const start = x.start.slice(5).split("-").map(Number).join("/");
+  return [
+    {
+      page: 3,
+      label: "근무 조건",
+      status: key === "setup" ? "진행 중" : "완료",
+      done: key !== "setup",
+      enabled: true,
+    },
+    {
+      page: 1,
+      label: "휴무 신청",
+      status:
+        key === "setup"
+          ? "근무 조건 설정 후"
+          : key === "ready"
+            ? start + " 시작"
+            : key === "open"
+              ? `진행 중 · ${submitted}/${x.staff.length}명 제출`
+              : "완료",
+      done: editing,
+      enabled: !before,
+    },
+    {
+      page: 0,
+      label: "편성·확정",
+      status: !editing
+        ? "신청 마감 후"
+        : key === "published"
+          ? "완료 · 공개"
+          : key === "draft"
+            ? "진행 중 · 초안 검토"
+            : "진행 중 · 자동 편성 전",
+      done: key === "published",
+      enabled: editing,
+    },
+  ];
+}
+// Opens the wanted step, or the current one when it is still locked.
+export function monthPage(x: Plan, today: string, wanted?: number) {
+  const step = monthSteps(x, today).find((s) => s.page === wanted);
+  return step?.enabled ? step.page : workflow(x, today).page;
 }
 
 export class Infeasible extends Error {}

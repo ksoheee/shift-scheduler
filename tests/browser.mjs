@@ -22,6 +22,11 @@ try {
   await click("확정 및 공개");
   await p.getByText("공개 완료").waitFor();
   await role("C");
+  await p.getByText("12월 근무표가 확정됐어요").waitFor();
+  await click("내 요청");
+  await p.getByText("반영", { exact: true }).first().waitFor();
+  await click("홈");
+  await click("전체 근무표 보기");
   await p.getByText("직원별 휴무", { exact: false }).waitFor();
   assert.equal(await p.getByText("편성 요약").count(), 0);
   await p.setViewportSize({ width: 390, height: 844 });
@@ -38,17 +43,22 @@ try {
   await p.getByText("신청 접수").waitFor();
   await click("근무표");
   await role("C");
-  await click("휴무 신청");
+  await click("휴무 신청하기");
   await click("3일");
   await p.locator("input[placeholder*=사유]").fill("개인 일정");
   await click("신청 저장");
   await p.waitForFunction(() =>
     localStorage.getItem("haru.v1.2027-01")?.includes("개인 일정"),
   );
+  await p.getByText("신청했어요. 마감 전까지 고칠 수 있어요").waitFor();
   await role("admin");
   await click("근무표");
   await click("신청 마감");
-  await click("자동 편성");
+  await p.getByRole("button", { name: "자동 편성", exact: true }).waitFor();
+  await role("C");
+  await p.getByText("관리자가 1월 근무표를 만들고 있어요").waitFor();
+  await role("admin");
+  await click("자동 편성 실행");
   await p.getByText("편성 요약").waitFor();
   await click("확정 및 공개");
   await p.getByText("공개 완료").waitFor();
