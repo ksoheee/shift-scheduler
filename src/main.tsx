@@ -51,6 +51,7 @@ import {
 import { db, local, load, save, today, type State, type Action } from "./store";
 import "@fontsource-variable/noto-sans-kr";
 import "./style.css";
+import "./admin.css";
 const labels = ["월", "화", "수", "목", "금", "토", "일"];
 const stages = {
   setup: "설정 중",
@@ -557,7 +558,7 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
       ) : page >= 2 && admin ? (
         <div className="card config">
           {page === 2 && db && <Accounts />}
-          <h2>{page === 2 ? "월별 참여 직원" : "월별 근무 조건"}</h2>
+          <h2>{page === 2 ? "월별 참여 직원" : "월별 운영 조건"}</h2>
           {setup && (
             <p>설정과 직원 변경은 검증 후 접수 설정 시 함께 저장됩니다.</p>
           )}
