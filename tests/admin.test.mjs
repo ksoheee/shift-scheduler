@@ -50,3 +50,19 @@ test("총량이 충분해도 매니저, 날짜별 인원, 짧은 주 전원 출�
   assert.equal(preflight({ ...x, min: 0 }).state, "invalid");
   assert.equal(preflight({ ...x, start: "2030-01-01" }).state, "invalid");
 });
+
+test("기본 인원 일괄 적용, 하루 예외와 기본값 복원, 전원 출근 유지", async () => {
+  const { dailyChange, baseChange, needed, days } =
+    await import("../src/domain.ts");
+  const x = { ...sample(), phase: "setup", mandatory: [] };
+  const a = { ...x, ...baseChange(5) };
+  assert(days(x.month).every((d) => needed(a, d) === 5));
+  const b = { ...a, ...dailyChange(a, 9, 6, false) };
+  assert.equal(needed(b, 9), 6);
+  assert.equal(needed(b, 10), 5);
+  assert.deepEqual(dailyChange(b, 9, 5, false).overrides, {});
+  const c = { ...b, ...dailyChange(b, 10, 5, true), ...baseChange(4) };
+  assert.equal(needed(c, 10), 8);
+  assert.equal(needed(c, 9), 4);
+  assert.equal(needed({ ...c, ...dailyChange(c, 10, 4, false) }, 10), 4);
+});

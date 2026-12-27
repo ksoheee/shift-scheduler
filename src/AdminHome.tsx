@@ -1,11 +1,5 @@
-import {
-  ArrowRight,
-  CalendarDays,
-  Users,
-  CheckCircle2,
-  AlertCircle,
-} from "lucide-react";
-import { workflow, preflight, type Plan, type checkResult } from "./domain";
+import { ArrowRight, CalendarDays, Users } from "lucide-react";
+import { workflow, type Plan } from "./domain";
 
 export function AdminHome({
   plan,
@@ -67,62 +61,6 @@ export function AdminHome({
           <ArrowRight />
         </button>
       </div>
-    </section>
-  );
-}
-
-export function Conditions({
-  plan,
-  result,
-}: {
-  plan: Plan;
-  result?: ReturnType<typeof checkResult>;
-}) {
-  const r = preflight(plan);
-  const outcome = result ?? r;
-  const invalid = r.state === "invalid";
-  return (
-    <section className="conditions">
-      <h3>근무 조건 요약</h3>
-      <p>
-        참여 {plan.staff.length}명 · 매니저{" "}
-        {plan.staff.filter((e) => e.role === "manager").length}명 · 하루 최소{" "}
-        {plan.min}명 · 전원 출근 {plan.mandatory.length}일
-      </p>
-      <p>
-        신청 기간　{plan.start || "미입력"} ~ {plan.end || "미입력"}
-      </p>
-      <div className="capacity">
-        {[
-          ["필요", r.required],
-          ["확보", r.available],
-          [r.margin < 0 ? "부족" : "여유", Math.abs(r.margin)],
-        ].map(([label, value]) => (
-          <div key={label}>
-            <small>{label}</small>
-            <b>
-              {invalid ? "—" : value} <small>인일</small>
-            </b>
-          </div>
-        ))}
-      </div>
-      <strong role="status" className={"outcome " + outcome.state}>
-        {plan.phase !== "setup" && outcome.state === "necessary"
-          ? "근무 조건 저장 완료 · 접수가 시작된 달은 수정할 수 없습니다."
-          : outcome.message}
-      </strong>
-      {!invalid && (
-        <div className="requirements">
-          {r.checks.map((c) => (
-            <div key={c.label} className={c.ok ? "pass" : "fail"}>
-              {c.ok ? <CheckCircle2 /> : <AlertCircle />}
-              <span>
-                {c.label} · {c.ok ? "통과" : c.help}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
     </section>
   );
 }

@@ -1,10 +1,15 @@
-import { AdminHome, Conditions } from "./AdminHome";
-import { invite, session, staffKey } from "./store";
+import { Conditions } from "./Conditions";
+import { History, Changes } from "./History";
+import "./conditions.css";
+import { AdminHome } from "./AdminHome";
+import { invite, session, staffKey, tour, preview } from "./store";
 import { Accounts, Login, Connect } from "./accounts";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   House,
+  CalendarClock,
+  ArrowLeftRight,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -60,8 +65,24 @@ const stages = {
   draft: "검토 중",
   published: "공개 완료",
 };
-const tabs = ["근무표", "휴무 신청", "직원 관리", "근무 조건", "홈"];
-const icons = [CalendarDays, ClipboardList, Users, Settings2, House];
+const tabs = [
+  "근무표",
+  "휴무 신청",
+  "직원 관리",
+  "근무 조건",
+  "홈",
+  "변경 요청",
+  "지난 근무표",
+];
+const icons = [
+  CalendarDays,
+  ClipboardList,
+  Users,
+  Settings2,
+  House,
+  ArrowLeftRight,
+  CalendarClock,
+];
 const toggle = (a: number[], d: number) =>
   a.includes(d) ? a.filter((i) => i !== d) : [...a, d].sort((a, b) => a - b);
 const nameMonth = (m: string) =>
@@ -93,12 +114,16 @@ function App() {
     return () => data.subscription.unsubscribe();
   }, []);
   const [m, month] = useState(
-    local ? "2026-12" : shift(today().slice(0, 7), 1),
+    local
+      ? tour && (preview === "setup" || preview === "open")
+        ? "2027-01"
+        : "2026-12"
+      : shift(today().slice(0, 7), 1),
   );
   const [v, refresh] = useState(0);
   const [state, set] = useState<State | null>(null),
     [error, err] = useState("");
-  const [selected, go] = useState(4);
+  const [selected, go] = useState(tour ? (preview === "setup" ? 3 : 0) : 4);
   const page = selected === 4 && state && !state.admin ? 0 : selected;
   const [busy, wait] = useState(false);
   const reload = () => {
@@ -134,13 +159,17 @@ function App() {
     team = state?.team || [];
   const nav = (
     <div className="nav">
-      {(admin ? [4, 0, 1, 2, 3] : [0, 1]).map((i) => {
+      {(admin ? [4, 0, 5, 6, 2] : [0, 1]).map((i) => {
         const t = tabs[i];
         const Icon = icons[i];
         return (
           <button
             disabled={busy}
-            className={page === i ? "active" : ""}
+            className={
+              (admin && (page === 3 || page === 1) ? 0 : page) === i
+                ? "active"
+                : ""
+            }
             key={t}
             onClick={() => go(i)}
           >
@@ -218,11 +247,40 @@ function App() {
         </div>
       </header>
       <main>
+        {tour && (
+          <div className="demo-jump">
+            <label>
+              체험할 단계{" "}
+              <select
+                aria-label="체험할 단계"
+                value={preview}
+                disabled={busy}
+                onChange={(e) => {
+                  location.search = "?tour=" + e.target.value;
+                }}
+              >
+                <option value="setup">근무 조건</option>
+                <option value="open">휴무 신청</option>
+                <option value="draft">편성 초안</option>
+                <option value="published">확정 근무표</option>
+              </select>
+            </label>
+            <small>가상 직원 8명 · 이 브라우저에만 저장</small>
+          </div>
+        )}
         <div className="heading">
           <div className="flex">
-            <h1>{tabs[page]}</h1>
-            {admin && !state?.plan && <span className="stage">조건 설정</span>}
-            {state?.plan && (
+            <h1>
+              {page === 3
+                ? state?.plan && state.plan.phase !== "setup"
+                  ? "근무 조건"
+                  : "근무 조건 정하기"
+                : tabs[page]}
+            </h1>
+            {page < 5 && page !== 3 && admin && !state?.plan && (
+              <span className="stage">조건 설정</span>
+            )}
+            {page < 5 && page !== 3 && state?.plan && (
               <span className={"stage " + state.plan.phase}>
                 {admin
                   ? workflow(state.plan, today()).label
@@ -230,32 +288,34 @@ function App() {
               </span>
             )}
           </div>
-          <div className="flex month">
-            <button
-              disabled={busy}
-              aria-label="이전 달"
-              onClick={() => {
-                set(null);
-                month(shift(m, -1));
-              }}
-            >
-              <ChevronLeft />
-            </button>
-            <b>{nameMonth(m)}</b>
-            <button
-              disabled={busy}
-              aria-label="다음 달"
-              onClick={() => {
-                set(null);
-                month(shift(m, 1));
-              }}
-            >
-              <ChevronRight />
-            </button>
-            <button disabled={busy} title="새로고침" onClick={reload}>
-              <RefreshCw />
-            </button>
-          </div>
+          {page < 5 && (
+            <div className="flex month">
+              <button
+                disabled={busy}
+                aria-label="이전 달"
+                onClick={() => {
+                  set(null);
+                  month(shift(m, -1));
+                }}
+              >
+                <ChevronLeft />
+              </button>
+              <b>{nameMonth(m)}</b>
+              <button
+                disabled={busy}
+                aria-label="다음 달"
+                onClick={() => {
+                  set(null);
+                  month(shift(m, 1));
+                }}
+              >
+                <ChevronRight />
+              </button>
+              <button disabled={busy} title="새로고침" onClick={reload}>
+                <RefreshCw />
+              </button>
+            </div>
+          )}
         </div>
         {error ? (
           <section className="card empty">
@@ -531,31 +591,49 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
           {notice}
         </p>
       )}
-      {admin && page !== 4 && page !== 2 && (
-        <ol className="flow-steps" aria-label="근무월 진행 단계">
-          {["근무 조건", "휴무 신청", "편성·검토", "확정"].map((label, i) => {
-            const current = setup
-              ? 0
-              : x.phase === "open"
-                ? 1
-                : published
-                  ? 3
-                  : 2;
-            return (
-              <li
-                key={label}
-                aria-current={current === i ? "step" : undefined}
-                className={i < current ? "done" : ""}
-              >
-                {i + 1}. {label}
-              </li>
-            );
-          })}
-        </ol>
+      {admin && (page === 0 || page === 1) && (
+        <div className="month-nav">
+          <button className="outline" onClick={() => go(3)}>
+            근무 조건
+          </button>
+          <button className={isReq ? "chosen" : ""} onClick={() => go(1)}>
+            휴무 신청
+          </button>
+          <button className={!isReq ? "chosen" : ""} onClick={() => go(0)}>
+            {has ? "근무표 확인" : "신청 현황"}
+          </button>
+        </div>
       )}
       {admin && page === 4 ? (
         <AdminHome plan={x} today={today()} go={go} />
-      ) : page >= 2 && admin ? (
+      ) : admin && page === 5 ? (
+        <Changes />
+      ) : admin && page === 6 ? (
+        <History month={m} me={me} />
+      ) : admin && page === 3 ? (
+        <Conditions
+          plan={x}
+          patch={patch}
+          result={checked?.plan === x ? checked.result : undefined}
+          back={() => go(0)}
+          verify={() =>
+            run(async () => {
+              await pre();
+            })
+          }
+          finish={() =>
+            run(async () => {
+              if (x.end < today())
+                throw Error("신청 종료일이 지났습니다. 날짜를 변경하세요.");
+              if (
+                (await pre()) &&
+                confirm("근무 조건을 저장하고 지정한 기간에 신청을 받을까요?")
+              )
+                await commit("open", x);
+            })
+          }
+        />
+      ) : page === 2 && admin ? (
         <div className="card config">
           {page === 2 && db && <Accounts />}
           <h2>{page === 2 ? "월별 참여 직원" : "월별 운영 조건"}</h2>
@@ -568,205 +646,87 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
               조건을 설정하세요.
             </p>
           )}
-          {page === 3 && (
-            <Conditions
-              plan={x}
-              result={checked?.plan === x ? checked.result : undefined}
-            />
-          )}
           <fieldset disabled={!setup}>
-            {page === 2 ? (
-              <>
-                {staff.map((e) => (
-                  <div className="staffrow" key={e.id}>
-                    <b>{e.name}</b>
-                    <select
-                      aria-label="직책"
-                      value={e.role}
-                      onChange={(ev) =>
-                        update(e, {
-                          role: ev.target.value as Person["role"],
-                          quota: ev.target.value === "part" ? 3 : 8,
-                        })
-                      }
-                    >
-                      {Object.entries(roleNames).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                    <label>
-                      {e.role === "part" ? "주 출근" : "월 휴무"}{" "}
-                      <input
-                        type="number"
-                        min="0"
-                        value={e.quota}
-                        onChange={(ev) =>
-                          update(e, { quota: +ev.target.value })
-                        }
-                      />
-                    </label>
-                    <button
-                      title="월 참여 제외"
-                      onClick={() =>
-                        patch({ staff: staff.filter((v) => v !== e) })
-                      }
-                    >
-                      <Trash2 />
-                    </button>
-                  </div>
-                ))}
-                {team
-                  .filter((e) => !staff.some((a) => e.id === a.id))
-                  .map((e) => (
-                    <button
-                      key={e.id}
-                      onClick={() => patch({ staff: [...staff, e] })}
-                    >
-                      <Plus />
-                      {e.name} 참여
-                    </button>
+            {staff.map((e) => (
+              <div className="staffrow" key={e.id}>
+                <b>{e.name}</b>
+                <select
+                  aria-label="직책"
+                  value={e.role}
+                  onChange={(ev) =>
+                    update(e, {
+                      role: ev.target.value as Person["role"],
+                      quota: ev.target.value === "part" ? 3 : 8,
+                    })
+                  }
+                >
+                  {Object.entries(roleNames).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
                   ))}
-                {local && (
-                  <div className="flex">
-                    <input
-                      placeholder="직원 이름"
-                      value={newName}
-                      onChange={(e) => setName(e.target.value)}
-                    />
-                    <button
-                      className="outline"
-                      disabled={!newName.trim()}
-                      onClick={() => {
-                        patch({
-                          staff: [
-                            ...staff,
-                            {
-                              name: newName.trim(),
-                              id: crypto.randomUUID(),
-                              role: "staff",
-                              quota: 8,
-                            },
-                          ],
-                        });
-                        setName("");
-                      }}
-                    >
-                      직원 추가
-                    </button>
-                  </div>
-                )}
-                <button className="primary" onClick={() => go(3)}>
-                  근무 조건으로
-                  <ArrowRight />
+                </select>
+                <label>
+                  {e.role === "part" ? "주 출근" : "월 휴무"}{" "}
+                  <input
+                    type="number"
+                    min="0"
+                    value={e.quota}
+                    onChange={(ev) => update(e, { quota: +ev.target.value })}
+                  />
+                </label>
+                <button
+                  title="월 참여 제외"
+                  onClick={() => patch({ staff: staff.filter((v) => v !== e) })}
+                >
+                  <Trash2 />
                 </button>
-              </>
-            ) : (
-              <>
-                <div className="fields">
-                  <label>
-                    신청 시작일
-                    <input
-                      type="date"
-                      value={x.start}
-                      onChange={(e) => patch({ start: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    신청 종료일
-                    <input
-                      type="date"
-                      value={x.end}
-                      onChange={(e) => patch({ end: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    최소 근무 인원
-                    <input
-                      type="number"
-                      min="1"
-                      value={x.min}
-                      onChange={(e) => patch({ min: +e.target.value })}
-                    />
-                  </label>
-                </div>
-                <h3>날짜별 최소 인원 · 전원 출근</h3>
-                <p>
-                  숫자를 바꾸면 그 날짜에만 적용됩니다. 체크하면 모두
-                  출근합니다.
-                </p>
-                <div className="daysettings">
-                  {ds.map((n) => (
-                    <label key={n}>
-                      {n}일
-                      <input
-                        type="number"
-                        min="1"
-                        disabled={x.mandatory.includes(n)}
-                        value={needed(x, n)}
-                        onChange={(e) =>
-                          patch({
-                            overrides: { ...x.overrides, [n]: +e.target.value },
-                          })
-                        }
-                      />
-                      <input
-                        aria-label={n + "일 전원 출근"}
-                        type="checkbox"
-                        checked={x.mandatory.includes(n)}
-                        onChange={() =>
-                          patch({ mandatory: toggle(x.mandatory, n) })
-                        }
-                      />
-                    </label>
-                  ))}
-                </div>
-                <div className="flex">
-                  <button className="outline" onClick={() => go(2)}>
-                    직원 관리
-                  </button>
-                  <button
-                    className="outline"
-                    onClick={() =>
-                      run(async () => {
-                        await pre();
-                        document
-                          .querySelector(".conditions")
-                          ?.scrollIntoView({ block: "center" });
-                      })
-                    }
-                  >
-                    사전 검증
-                  </button>
-                  <button
-                    className="primary"
-                    onClick={() =>
-                      run(async () => {
-                        if (x.end && x.end < today())
-                          throw Error(
-                            "신청 종료일이 지났습니다. 날짜를 변경하세요.",
-                          );
-                        if (!(await pre())) {
-                          document
-                            .querySelector(".conditions")
-                            ?.scrollIntoView({ block: "center" });
-                          return;
-                        }
-                        if (
-                          confirm(
-                            "근무 조건을 저장하고 지정한 기간에 신청을 받을까요?",
-                          )
-                        )
-                          await commit("open", x);
-                      })
-                    }
-                  >
-                    검증 후 접수 설정
-                  </button>
-                </div>
-              </>
+              </div>
+            ))}
+            {team
+              .filter((e) => !staff.some((a) => e.id === a.id))
+              .map((e) => (
+                <button
+                  key={e.id}
+                  onClick={() => patch({ staff: [...staff, e] })}
+                >
+                  <Plus />
+                  {e.name} 참여
+                </button>
+              ))}
+            {local && (
+              <div className="flex">
+                <input
+                  placeholder="직원 이름"
+                  value={newName}
+                  onChange={(e) => setName(e.target.value)}
+                />
+                <button
+                  className="outline"
+                  disabled={!newName.trim()}
+                  onClick={() => {
+                    patch({
+                      staff: [
+                        ...staff,
+                        {
+                          name: newName.trim(),
+                          id: crypto.randomUUID(),
+                          role: "staff",
+                          quota: 8,
+                        },
+                      ],
+                    });
+                    setName("");
+                  }}
+                >
+                  직원 추가
+                </button>
+              </div>
             )}
+            <button className="primary" onClick={() => go(3)}>
+              근무 조건으로
+              <ArrowRight />
+            </button>
           </fieldset>
         </div>
       ) : !admin && !published && !isReq ? (

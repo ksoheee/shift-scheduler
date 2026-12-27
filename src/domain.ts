@@ -384,3 +384,15 @@ export function preflight(x: Plan) {
       : "기본 조건 통과 · 사전 검증으로 실제 편성 가능 여부를 확인하세요.";
   return { required, available, margin, checks, state, message };
 }
+
+export function baseChange(min: number) {
+  return { min, overrides: {} };
+}
+export function dailyChange(x: Plan, day: number, value: number, all: boolean) {
+  const overrides = { ...x.overrides };
+  if (value === x.min) delete overrides[day];
+  else overrides[day] = value;
+  const mandatory = x.mandatory.filter((d) => d !== day);
+  if (all) mandatory.push(day);
+  return { overrides, mandatory: mandatory.sort((a, b) => a - b) };
+}

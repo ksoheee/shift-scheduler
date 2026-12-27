@@ -44,6 +44,13 @@ try {
     await p.getByText("미신청 2명").waitFor();
     await fits();
     await capture("home");
+    assert.deepEqual(await p.locator(".nav button").allTextContents(), [
+      "홈",
+      "근무표",
+      "변경 요청",
+      "지난 근무표",
+      "직원 관리",
+    ]);
     await click("신청 현황 보기");
     await p.locator(".board").waitFor();
     await click("근무 조건");
@@ -54,8 +61,26 @@ try {
     await p.getByText(/기본 조건 통과/).waitFor();
     await fits();
     await capture("conditions");
+    await click("9일 5명");
+    await click("이날 최소 근무 인원 증가");
+    await capture("dialog");
+    await click("완료");
+    await click("9일 6명");
+    await p.getByLabel("전원 출근일").check();
+    await click("완료");
+    await click("9일 전원 출근");
+    await p.getByLabel("전원 출근일").uncheck();
+    await click("완료");
+    assert.equal(
+      await p.locator(".day-grid button[aria-label$='일 5명']").count(),
+      31,
+    );
     const min = p.getByLabel("최소 근무 인원", { exact: true });
     await min.fill("9");
+    assert.equal(
+      await p.locator(".day-grid button[aria-label$='일 9명']").count(),
+      31,
+    );
     await p.getByText(/편성 불가 · 아래/).waitFor();
     await min.fill("5");
     if (width === 1360) {
@@ -74,6 +99,26 @@ try {
     await fits();
     await p.close();
     console.log(width, "OK");
+  }
+  if (!process.env.BASELINE) {
+    const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+    p.setDefaultTimeout(4000);
+    await p.goto(process.env.URL + "?tour=setup");
+    await p.getByText("날짜별 설정").waitFor();
+    await p.getByRole("button", { name: "지난 근무표", exact: true }).click();
+    await p.getByText(/확정 근무표 · 8명/).waitFor();
+    await p.getByRole("button", { name: "변경 요청", exact: true }).click();
+    await p.getByText(/체험용 예시/).waitFor();
+    for (const [phase, title] of [
+      ["open", "신청 마감"],
+      ["draft", "다시 편성"],
+      ["published", "공개 완료"],
+    ]) {
+      await p.getByLabel("체험할 단계").selectOption(phase);
+      await p.getByText(title, { exact: true }).waitFor();
+    }
+    await p.close();
+    console.log("tour OK");
   }
 } finally {
   await b.close();

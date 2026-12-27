@@ -1,6 +1,13 @@
 import { example } from "./example";
 import { createClient } from "@supabase/supabase-js";
-import { initial, sample, issues, type Plan, type Person } from "./domain";
+import {
+  shift,
+  initial,
+  sample,
+  issues,
+  type Plan,
+  type Person,
+} from "./domain";
 const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export const invite = location.hash.startsWith("#staff=")
@@ -25,7 +32,15 @@ export const today = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(
     new Date(),
   );
-const storage = (m: string) => "haru.v1." + m;
+export const tour = local && new URLSearchParams(location.search).has("tour");
+const scenario = new URLSearchParams(location.search).get("tour") ?? "";
+export const preview =
+  tour && ["open", "draft", "published"].includes(scenario ?? "")
+    ? scenario
+    : "setup";
+const prefix = tour ? "haru.tour." + preview + "." : "haru.v1.";
+const storage = (m: string) => prefix + m;
+const teamKey = tour ? prefix + "team" : "haru.team";
 export async function load(m: string, who: string): Promise<State> {
   if (db) {
     if (session) {
@@ -53,12 +68,26 @@ export async function load(m: string, who: string): Promise<State> {
   const base = sample(),
     text = localStorage.getItem(storage(m));
   const team: Person[] =
-    JSON.parse(localStorage.getItem("haru.team") || "null") || base.staff;
+    JSON.parse(localStorage.getItem(teamKey) || "null") || base.staff;
   const plan: Plan = text
     ? JSON.parse(text)
     : m === base.month
-      ? { ...base, ...structuredClone(example), phase: "draft" }
+      ? {
+          ...base,
+          ...structuredClone(example),
+          phase: tour && preview !== "draft" ? "published" : "draft",
+        }
       : initial(m, team);
+  if (tour && !text && m === "2027-01") {
+    if (preview === "open") {
+      plan.phase = "open";
+      plan.requests = structuredClone(example.requests);
+      delete plan.requests.G;
+      delete plan.requests.H;
+    }
+    plan.start = today();
+    plan.end = shift(today().slice(0, 7), 1) + "-05";
+  }
   if (who !== "admin") {
     if (!plan.staff.some((e) => e.id === who) || plan.phase === "setup")
       return { me: who, admin: false, team: [], plan: null };
@@ -107,7 +136,7 @@ export async function save(
   if (action === "open") {
     Object.assign(p, payload);
     p.phase = "open";
-    localStorage.setItem("haru.team", JSON.stringify(p.staff));
+    localStorage.setItem(teamKey, JSON.stringify(p.staff));
   }
   if (action === "close") p.phase = "closed";
   if (action === "request") {

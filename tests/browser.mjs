@@ -30,10 +30,10 @@ try {
   assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
   await role("admin");
   await click("다음 달");
-  await p.locator("header").getByText("근무 조건").click();
+  await click("근무 조건 설정");
   await p.locator("input[type=date]").first().fill("2020-01-01");
   await p.locator("input[type=date]").last().fill("2035-01-01");
-  await click("검증 후 접수 설정");
+  await click("근무 조건 설정 완료");
   await p.getByText("신청 접수").waitFor();
   await click("근무표");
   await role("C");
