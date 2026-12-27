@@ -34,6 +34,7 @@ import {
   LockKeyhole,
 } from "lucide-react";
 import {
+  changeRoster,
   days,
   shift,
   initial,
@@ -366,7 +367,8 @@ type Props = {
   wait: (b: boolean) => void;
 };
 function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
-  const { admin, me, team } = state;
+  const { admin, me } = state;
+  const [team, setTeam] = useState(state.team);
   const [x, edit] = useState<Plan>(() => state.plan || initial(m, team));
   const [r, request] = useState<RequestData>(x.requests[me] || empty());
   const [d, day] = useState(0),
@@ -666,8 +668,27 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
         />
       ) : page === 2 && admin ? (
         <div className="card config">
-          {page === 2 && db && <Accounts />}
-          <h2>{page === 2 ? "월별 참여 직원" : "월별 운영 조건"}</h2>
+          {page === 2 && db && (
+            <Accounts
+              setup={setup}
+              onChange={(person, action) => {
+                if (action === "reissue") return;
+                setTeam((current) =>
+                  action === "block"
+                    ? current.filter((p) => p.id !== person.id)
+                    : [...current.filter((p) => p.id !== person.id), person],
+                );
+                edit((plan) => changeRoster(plan, person, action));
+                if (action === "block" && filter === person.id) focus("");
+                say("");
+              }}
+            />
+          )}
+          <h2>
+            {page === 2
+              ? `월별 참여 직원 · ${staff.length}명`
+              : "월별 운영 조건"}
+          </h2>
           {setup && (
             <p>설정과 직원 변경은 검증 후 접수 설정 시 함께 저장됩니다.</p>
           )}

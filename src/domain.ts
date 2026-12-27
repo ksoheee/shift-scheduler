@@ -47,6 +47,18 @@ export function shift(month: string, k: number) {
   const [y, m] = month.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7);
 }
+export type RosterAction = "add" | "block" | "reissue";
+
+export function changeRoster(plan: Plan, person: Person, action: RosterAction): Plan {
+  if (plan.phase !== "setup" || action === "reissue") return plan;
+  const present = plan.staff.some((p) => p.id === person.id);
+  if (present === (action === "add")) return plan;
+  const staff = present
+    ? plan.staff.filter((p) => p.id !== person.id)
+    : [...plan.staff, person];
+  return { ...plan, staff };
+}
+
 export function initial(month: string, staff: Person[]): Plan {
   return {
     month,
