@@ -9,6 +9,7 @@ const click = (name) => p.getByRole("button", { name, exact: true }).click();
 const role = (id) => p.getByLabel("체험 계정").selectOption(id);
 try {
   await p.goto(process.env.URL || "http://127.0.0.1:5191/");
+  await click("초안 확인");
   await p.getByText("편성 요약").waitFor();
   await p.evaluate(() => document.fonts.ready);
   if (process.env.W)
@@ -34,7 +35,7 @@ try {
   await p.locator("input[type=date]").last().fill("2035-01-01");
   await click("검증 후 접수 설정");
   await p.getByText("신청 접수").waitFor();
-  await click("근무표");
+  await p.getByRole("heading", { name: "홈", exact: true }).waitFor();
   await role("C");
   await click("휴무 신청");
   await click("3일");
@@ -44,7 +45,6 @@ try {
     localStorage.getItem("haru.v1.2027-01")?.includes("개인 일정"),
   );
   await role("admin");
-  await click("근무표");
   await click("신청 마감");
   await click("자동 편성");
   await p.getByText("편성 요약").waitFor();

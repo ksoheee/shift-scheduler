@@ -9,6 +9,7 @@ import {
   Check,
   Users,
   Settings2,
+  House,
   RefreshCw,
   LogOut,
   X,
@@ -57,8 +58,8 @@ const stages = {
   draft: "검토 중",
   published: "공개 완료",
 };
-const tabs = ["근무표", "휴무 신청", "직원 관리", "운영 설정"];
-const icons = [CalendarDays, ClipboardList, Users, Settings2];
+const tabs = ["근무표", "휴무 신청", "직원 관리", "운영 설정", "홈"];
+const icons = [CalendarDays, ClipboardList, Users, Settings2, House];
 const toggle = (a: number[], d: number) =>
   a.includes(d) ? a.filter((i) => i !== d) : [...a, d].sort((a, b) => a - b);
 const nameMonth = (m: string) =>
@@ -83,7 +84,7 @@ function App() {
       if (event === "SIGNED_OUT") {
         recover(false);
         set(null);
-        go(0);
+        go(4);
       }
       user(s?.user.id || "");
     });
@@ -95,7 +96,7 @@ function App() {
   const [v, refresh] = useState(0);
   const [state, set] = useState<State | null>(null),
     [error, err] = useState("");
-  const [page, go] = useState(0);
+  const [selected, go] = useState(4);
   const [busy, wait] = useState(false);
   const reload = () => {
     set(null);
@@ -128,9 +129,12 @@ function App() {
     return <Login recovery={recovery} done={() => recover(false)} />;
   const admin = state?.admin,
     team = state?.team || [];
+  // Staff have no home of their own; they start at the roster.
+  const page = state && !admin && selected > 1 ? 0 : selected;
   const nav = (
     <div className="nav">
-      {tabs.slice(0, admin ? 4 : 2).map((t, i) => {
+      {(admin ? [4, 0, 1, 2, 3] : [0, 1]).map((i) => {
+        const t = tabs[i];
         const Icon = icons[i];
         return (
           <button
@@ -163,7 +167,7 @@ function App() {
                   onChange={(e) => {
                     set(null);
                     user(e.target.value);
-                    go(0);
+                    go(4);
                   }}
                 >
                   <option value="admin">관리자</option>
@@ -349,7 +353,8 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
   };
   const commit = async (action: Action, payload: unknown = {}) => {
     await save(x, me, action, payload);
-    if (action === "open") go(0);
+    if (action === "open") go(4);
+    if (action === "draft") go(0);
     refresh();
   };
   const pre = async () => {
@@ -392,12 +397,7 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
   const buttons =
     admin && !isReq ? (
       <div className="actions">
-        {setup ? (
-          <button className="primary" onClick={() => go(3)}>
-            운영 설정
-            <ArrowRight />
-          </button>
-        ) : x.phase === "open" ? (
+        {x.phase === "open" ? (
           <button
             className="primary"
             onClick={() =>
@@ -531,7 +531,31 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
           {notice}
         </p>
       )}
-      {page >= 2 && admin ? (
+      {page === 4 && progress ? (
+        <RequestStatus plan={x} progress={progress} actions={buttons} />
+      ) : page === 4 ? (
+        <section className="card empty">
+          <CalendarDays />
+          <h2>
+            {Number(m.slice(5))}월{" "}
+            {setup
+              ? "근무 조건을 정해 주세요"
+              : draft
+                ? "근무표 초안이 준비됐어요"
+                : "근무표를 공개했어요"}
+          </h2>
+          <p>
+            {setup
+              ? "운영 설정에서 신청 기간과 최소 근무 인원을 정하면 휴무 신청을 받을 수 있습니다."
+              : `휴무 신청 ${all.length}건 중 ${all.length - missed.length}건을 반영했습니다.`}
+          </p>
+          {!!errors.length && <p className="warn">{errors.join(" · ")}</p>}
+          <button className="primary" onClick={() => go(setup ? 3 : 0)}>
+            {setup ? "운영 설정으로" : draft ? "초안 확인" : "근무표 보기"}
+            <ArrowRight />
+          </button>
+        </section>
+      ) : page >= 2 && admin ? (
         <div className="card config">
           {page === 2 && db && <Accounts />}
           <h2>{page === 2 ? "월별 참여 직원" : "월별 운영 조건"}</h2>
@@ -743,8 +767,14 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
             휴무 신청 확인
           </button>
         </div>
-      ) : progress && !isReq ? (
-        <RequestStatus plan={x} progress={progress} actions={buttons} />
+      ) : admin && !has && !isReq ? (
+        <section className="card empty">
+          <CalendarDays />
+          <h2>아직 편성된 근무표가 없습니다</h2>
+          <button className="primary" onClick={() => go(4)}>
+            홈에서 진행 상태 보기
+          </button>
+        </section>
       ) : (
         <>
           <div className="workspace">
