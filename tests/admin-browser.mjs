@@ -98,6 +98,13 @@ try {
     await click("이전 달");
     await p.getByLabel("체험 계정").selectOption("C");
     await p.getByText("휴무 신청 확인", { exact: true }).waitFor();
+    assert((await p.locator(".nav").boundingBox()).y < 100);
+    await click("휴무 신청 확인");
+    assert(await p.locator(".cell.forced").first().isDisabled());
+    assert.equal(
+      await p.locator(".panel .item span").filter({ hasText: " / " }).count(),
+      1,
+    );
     assert.equal(
       await p.locator(".admin-home, .conditions, .flow-steps").count(),
       0,

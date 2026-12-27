@@ -367,11 +367,7 @@ type Props = {
 };
 function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
   const { admin, me, team } = state;
-  const [current, edit] = useState<Plan>(() => state.plan || initial(m, team));
-  const x: Plan =
-    current.phase === "open" && today() > current.end
-      ? { ...current, phase: "closed" }
-      : current;
+  const [x, edit] = useState<Plan>(() => state.plan || initial(m, team));
   const [r, request] = useState<RequestData>(x.requests[me] || empty());
   const [d, day] = useState(0),
     [list, layout] = useState(false),
@@ -379,6 +375,11 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
   const [notice, say] = useState(""),
     [dirty, mark] = useState(false),
     [newName, setName] = useState("");
+  const dayInKorea = today();
+  useEffect(() => {
+    if (x.phase === "open" && dayInKorea > x.end)
+      edit((p) => ({ ...p, phase: "closed" }));
+  }, [dayInKorea, x.end, x.phase]);
   const dialog = useRef<HTMLDialogElement>(null);
   const ds = days(m),
     draft = x.phase === "draft",
