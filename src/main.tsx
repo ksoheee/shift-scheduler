@@ -48,6 +48,7 @@ import {
 import { db, local, load, save, today, type State, type Action } from "./store";
 import "@fontsource-variable/noto-sans-kr";
 import "./style.css";
+import { RequestStatus } from "./RequestStatus";
 const labels = ["월", "화", "수", "목", "금", "토", "일"];
 const stages = {
   setup: "설정 중",
@@ -742,6 +743,8 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
             휴무 신청 확인
           </button>
         </div>
+      ) : progress && !isReq ? (
+        <RequestStatus plan={x} progress={progress} actions={buttons} />
       ) : (
         <>
           <div className="workspace">
@@ -881,65 +884,6 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
                       신청 저장
                     </button>
                   </fieldset>
-                </section>
-              )}
-              {progress && (
-                <section className="card panel request-progress">
-                  <h2>휴무 신청 현황</h2>
-                  <div className="split">
-                    <b>
-                      제출 {progress.submitted} / {staff.length}명
-                    </b>
-                    <small>미신청 {progress.missing.length}명</small>
-                  </div>
-                  <progress
-                    aria-label="휴무 신청 제출 인원"
-                    max={staff.length || 1}
-                    value={progress.submitted}
-                  />
-                  <p>
-                    {progress.missing.length
-                      ? "미신청 · " +
-                        progress.missing.map((p) => p.name).join(", ")
-                      : "모두 제출했습니다."}
-                  </p>
-                  <h3>
-                    신청이 몰린 날 ·{" "}
-                    {progress.days.filter((row) => row.excess > 0).length}일
-                  </h3>
-                  {progress.days.length ? (
-                    <>
-                      <div className="request-counts">
-                        <span>날짜</span>
-                        <span>신청</span>
-                        <span>가능</span>
-                        <span>초과</span>
-                      </div>
-                      {progress.days.map((row) => (
-                        <button
-                          key={row.day}
-                          className="request-counts"
-                          onClick={() => open(row.day)}
-                        >
-                          <b>{row.day}일</b>
-                          <span>{row.count}명</span>
-                          <span>{row.capacity}명</span>
-                          <strong>
-                            {row.excess ? row.excess + "명" : "–"}
-                          </strong>
-                          {row.manager && (
-                            <small>매니저 1명 이상 근무 필요</small>
-                          )}
-                        </button>
-                      ))}
-                      <small>
-                        가능 인원은 하루 최소 근무 인원 기준입니다. 초과
-                        인원에는 매니저 조건도 반영됩니다.
-                      </small>
-                    </>
-                  ) : (
-                    <p>날짜를 지정한 신청이 없습니다.</p>
-                  )}
                 </section>
               )}
               {admin && !progress && (
