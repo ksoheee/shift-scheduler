@@ -1,0 +1,990 @@
+import { invite, session, staffKey } from "./store";
+import { Accounts, Login, Connect } from "./accounts";
+import React, { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  Users,
+  Settings2,
+  RefreshCw,
+  LogOut,
+  X,
+  Send,
+  Sparkles,
+  CalendarCheck2,
+  ClipboardList,
+  TriangleAlert,
+  CheckCircle2,
+  ArrowRight,
+  LayoutGrid,
+  Rows3,
+  ChevronDown,
+  Plus,
+  Trash2,
+  LockKeyhole,
+} from "lucide-react";
+import {
+  days,
+  shift,
+  initial,
+  sample,
+  dow,
+  needed,
+  issues,
+  supply,
+  solve,
+  empty,
+  conflicts,
+  quotaOff,
+  roleNames,
+  type Plan,
+  type RequestData,
+  type Person,
+} from "./domain";
+import { db, local, load, save, today, type State, type Action } from "./store";
+import "@fontsource-variable/noto-sans-kr";
+import "./style.css";
+const labels = ["월", "화", "수", "목", "금", "토", "일"];
+const stages = {
+  setup: "설정 중",
+  open: "신청 접수",
+  closed: "신청 마감",
+  draft: "검토 중",
+  published: "공개 완료",
+};
+const tabs = ["근무표", "휴무 신청", "직원 관리", "운영 설정"];
+const icons = [CalendarDays, ClipboardList, Users, Settings2];
+const toggle = (a: number[], d: number) =>
+  a.includes(d) ? a.filter((i) => i !== d) : [...a, d].sort((a, b) => a - b);
+const nameMonth = (m: string) =>
+  m.slice(0, 4) + "년 " + Number(m.slice(5)) + "월";
+function Brand() {
+  return (
+    <strong className="brand">
+      <i>
+        <CalendarCheck2 size={22} />
+      </i>
+      하루표
+    </strong>
+  );
+}
+function App() {
+  const [recovery, recover] = useState(false);
+  const [who, user] = useState(local ? "admin" : session ? "staff" : "");
+  useEffect(() => {
+    if (!db || session || invite) return;
+    const { data } = db.auth.onAuthStateChange((event, s) => {
+      if (event === "PASSWORD_RECOVERY") recover(true);
+      if (event === "SIGNED_OUT") {
+        recover(false);
+        set(null);
+        go(0);
+      }
+      user(s?.user.id || "");
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+  const [m, month] = useState(
+    local ? "2026-12" : shift(today().slice(0, 7), 1),
+  );
+  const [v, refresh] = useState(0);
+  const [state, set] = useState<State | null>(null),
+    [error, err] = useState("");
+  const [page, go] = useState(0);
+  const [busy, wait] = useState(false);
+  const reload = () => {
+    set(null);
+    refresh((i) => i + 1);
+  };
+  useEffect(() => {
+    let live = true;
+    set(null);
+    err("");
+    if (who && !invite)
+      load(m, who)
+        .then((s) => {
+          if (live) set(s);
+        })
+        .catch((e) => live && err(e.message));
+    return () => {
+      live = false;
+    };
+  }, [who, m, v]);
+  useEffect(() => {
+    const fn = (e: StorageEvent) => {
+      if (e.key === staffKey || !e.key) location.reload();
+      else if (local) reload();
+    };
+    window.addEventListener("storage", fn);
+    return () => window.removeEventListener("storage", fn);
+  }, []);
+  if (invite) return <Connect />;
+  if (!who || recovery)
+    return <Login recovery={recovery} done={() => recover(false)} />;
+  const admin = state?.admin,
+    team = state?.team || [];
+  const nav = (
+    <div className="nav">
+      {tabs.slice(0, admin ? 4 : 2).map((t, i) => {
+        const Icon = icons[i];
+        return (
+          <button
+            disabled={busy}
+            className={page === i ? "active" : ""}
+            key={t}
+            onClick={() => go(i)}
+          >
+            <Icon />
+            {t}
+          </button>
+        );
+      })}
+    </div>
+  );
+  return (
+    <>
+      <header>
+        <div className="bar">
+          <Brand />
+          {nav}
+          <div className="identity">
+            {local ? (
+              <>
+                <span className="demo">로컬 체험</span>
+                <select
+                  aria-label="체험 계정"
+                  disabled={busy}
+                  value={who}
+                  onChange={(e) => {
+                    set(null);
+                    user(e.target.value);
+                    go(0);
+                  }}
+                >
+                  <option value="admin">관리자</option>
+                  {(team.length ? team : sample().staff).map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : (
+              <>
+                <span>
+                  {admin
+                    ? "관리자"
+                    : state?.plan?.staff.find((e) => e.id === state?.me)
+                        ?.name || "직원"}
+                </span>
+                <button
+                  title="로그아웃"
+                  onClick={async () => {
+                    if (!session) return void db?.auth.signOut();
+                    if (
+                      !confirm(
+                        "이 기기의 연결을 끊을까요? 다시 접속하려면 새 링크가 필요합니다.",
+                      )
+                    )
+                      return;
+                    const result = await db?.rpc("staff_logout", {
+                      session_token: session,
+                    });
+                    if (result?.error) {
+                      alert(
+                        "연결 해제에 실패했습니다. 네트워크를 확인하고 다시 시도하세요.",
+                      );
+                      return;
+                    }
+                    localStorage.removeItem(staffKey);
+                    location.reload();
+                  }}
+                >
+                  <LogOut />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+      <main>
+        <div className="heading">
+          <div className="flex">
+            <h1>{tabs[page]}</h1>
+            {state?.plan && (
+              <span className={"stage " + state.plan.phase}>
+                {stages[state.plan.phase]}
+              </span>
+            )}
+          </div>
+          <div className="flex month">
+            <button
+              disabled={busy}
+              aria-label="이전 달"
+              onClick={() => {
+                set(null);
+                month(shift(m, -1));
+              }}
+            >
+              <ChevronLeft />
+            </button>
+            <b>{nameMonth(m)}</b>
+            <button
+              disabled={busy}
+              aria-label="다음 달"
+              onClick={() => {
+                set(null);
+                month(shift(m, 1));
+              }}
+            >
+              <ChevronRight />
+            </button>
+            <button disabled={busy} title="새로고침" onClick={reload}>
+              <RefreshCw />
+            </button>
+          </div>
+        </div>
+        {error ? (
+          <section className="card empty">
+            <p role="alert">{error}</p>
+            <button className="outline" onClick={reload}>
+              다시 확인
+            </button>
+          </section>
+        ) : !state ? (
+          <p>불러오는 중…</p>
+        ) : !admin && !state.plan ? (
+          <section className="card empty">
+            이 달에 등록된 근무 일정이 없습니다.
+          </section>
+        ) : (
+          <Workspace
+            key={m + who + v}
+            state={state}
+            m={m}
+            page={page}
+            go={go}
+            refresh={reload}
+            wait={wait}
+            busy={busy}
+          />
+        )}
+      </main>
+    </>
+  );
+}
+type Props = {
+  state: State;
+  m: string;
+  page: number;
+  go: (i: number) => void;
+  refresh: () => void;
+  busy: boolean;
+  wait: (b: boolean) => void;
+};
+function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
+  const { admin, me, team } = state;
+  const [x, edit] = useState<Plan>(() => state.plan || initial(m, team));
+  const [r, request] = useState<RequestData>(x.requests[me] || empty());
+  const [d, day] = useState(0),
+    [list, layout] = useState(false),
+    [filter, focus] = useState("");
+  const [notice, say] = useState(""),
+    [dirty, mark] = useState(false),
+    [newName, setName] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const ds = days(m),
+    draft = x.phase === "draft",
+    published = x.phase === "published",
+    setup = x.phase === "setup",
+    isReq = page === 1,
+    has = published || (admin && draft);
+  const participates = x.staff.some((e) => e.id === me);
+  const canApply =
+    participates &&
+    x.phase === "open" &&
+    today() >= x.start &&
+    today() <= x.end;
+  const off = x.off,
+    staff = x.staff;
+  const active = staff.filter((e) => !filter || filter === e.id);
+  const requests = (e: Person) =>
+    me === e.id ? r : x.requests[e.id] || empty();
+  const rests = (n: number) => staff.filter((e) => off[e.id]?.includes(n));
+  const asked = (n: number) =>
+    staff.filter((e) => requests(e).dates.includes(n));
+  const all = staff.flatMap((e) => requests(e).dates.map((n) => ({ e, n })));
+  const missed = all.filter(({ e, n }) => !off[e.id]?.includes(n));
+  const errors = has ? issues(x, off) : [];
+  const warnings = conflicts(x);
+  const percent = all.length
+    ? Math.round(100 * (1 - missed.length / all.length))
+    : 0;
+  const patch = (delta: Partial<Plan>) => {
+    edit({ ...x, ...delta });
+    say("");
+  };
+  const update = (e: Person, data: Partial<Person>) =>
+    patch({ staff: staff.map((p) => (p.id === e.id ? { ...e, ...data } : p)) });
+  const open = (n: number) => {
+    day(n);
+    dialog.current?.showModal();
+  };
+  const run = async (fn: () => Promise<void>) => {
+    if (busy) return;
+    wait(true);
+    say("");
+    try {
+      await fn();
+    } catch (e) {
+      say((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  };
+  const commit = async (action: Action, payload: unknown = {}) => {
+    await save(x, me, action, payload);
+    if (action === "open") go(0);
+    refresh();
+  };
+  const pre = async () => {
+    if (
+      !x.start ||
+      !x.end ||
+      x.start > x.end ||
+      x.staff.some(
+        (e) =>
+          !e.name.trim() ||
+          !Number.isInteger(e.quota) ||
+          e.quota < 0 ||
+          e.quota > (e.role === "part" ? 7 : ds.length),
+      ) ||
+      [x.min, ...Object.values(x.overrides)].some(
+        (i) => !Number.isInteger(i) || i < 1,
+      )
+    )
+      throw Error("신청 기간과 인원·횟수를 확인하세요.");
+    await solve(x, true);
+  };
+  const schedule = () =>
+    run(async () => {
+      if (draft && !confirm("현재 초안을 새 편성으로 바꿀까요?")) return;
+      await commit("draft", await solve(x));
+    });
+  const selectDate = (n: number) => {
+    const dates = toggle(r.dates, n);
+    let notes = { ...r.notes };
+    if (!dates.includes(n)) delete notes[n];
+    request({ ...r, dates, notes });
+    say("");
+  };
+  const color = (e: Person) => "c" + (staff.indexOf(e) % 8);
+  const chip = (e: Person) => (
+    <span key={e.id} className={"chip " + color(e)}>
+      {e.name}
+    </span>
+  );
+  const buttons =
+    admin && !isReq ? (
+      <div className="actions">
+        {setup ? (
+          <button className="primary" onClick={() => go(3)}>
+            운영 설정
+            <ArrowRight />
+          </button>
+        ) : x.phase === "open" ? (
+          <button
+            className="primary"
+            onClick={() =>
+              confirm("휴무 신청을 마감할까요?") && run(() => commit("close"))
+            }
+          >
+            신청 마감
+          </button>
+        ) : (
+          !published && (
+            <>
+              <button
+                className={draft ? "outline" : "primary"}
+                onClick={schedule}
+              >
+                <Sparkles />
+                {draft ? "다시 편성" : "자동 편성"}
+              </button>
+              {draft &&
+                (dirty ? (
+                  <button
+                    className="primary"
+                    onClick={() => run(() => commit("draft", off))}
+                  >
+                    초안 저장
+                  </button>
+                ) : (
+                  <button
+                    disabled={!!errors.length}
+                    className="primary"
+                    onClick={() =>
+                      confirm(
+                        "검토한 근무표를 직원에게 공개할까요? 공개 후에는 잠깁니다.",
+                      ) && run(() => commit("publish"))
+                    }
+                  >
+                    <Send />
+                    확정 및 공개
+                  </button>
+                ))}
+            </>
+          )
+        )}
+      </div>
+    ) : null;
+  const status = has && !isReq;
+  const details = (n: number) => (status ? rests(n) : asked(n));
+  const calendar = (
+    <div className="cal">
+      <div className="week">
+        {labels.map((l) => (
+          <b key={l}>{l}</b>
+        ))}
+      </div>
+      <div className="grid">
+        {Array.from(
+          { length: Math.ceil((ds.length + dow(m, 1) - 1) / 7) * 7 },
+          (_, i) => {
+            const n = i + 2 - dow(m, 1);
+            if (n < 1 || n > ds.length)
+              return <div className="blank" key={i} />;
+            const mandatory = x.mandatory.includes(n),
+              selected = isReq && r.dates.includes(n);
+            const people = details(n).filter((e) => active.includes(e));
+            return (
+              <button
+                key={i}
+                className={
+                  "cell " +
+                  (selected ? "selected " : "") +
+                  (mandatory ? "forced" : "")
+                }
+                onClick={() => (isReq && canApply ? selectDate(n) : open(n))}
+                aria-label={n + "일 " + people.map((e) => e.name).join(" ")}
+              >
+                <span className="date">
+                  {n}
+                  {mandatory ? (
+                    <LockKeyhole />
+                  ) : status ? (
+                    <small>{staff.length - rests(n).length}명</small>
+                  ) : warnings.includes(n) ? (
+                    <TriangleAlert />
+                  ) : null}
+                </span>
+                {mandatory && <small className="forcedTag">전원 출근</small>}
+                <div className="chips">
+                  {people.slice(0, 4).map(chip)}
+                  {people.length > 4 && <small>+{people.length - 4}</small>}
+                </div>
+              </button>
+            );
+          },
+        )}
+      </div>
+    </div>
+  );
+  const roster = (
+    <div className="roster">
+      {ds.map((n) => (
+        <button key={n} onClick={() => open(n)}>
+          <b>
+            {n}일 ({labels[dow(m, n) - 1]})
+          </b>
+          <div className="chips">
+            {details(n)
+              .filter((e) => active.includes(e))
+              .map(chip)}
+          </div>
+          <small>
+            {status
+              ? staff.length - rests(n).length + "명 근무"
+              : asked(n).length + "명 신청"}
+          </small>
+          <ChevronRight />
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <fieldset disabled={busy}>
+      {busy && (
+        <p className="note">처리 중입니다. 이 화면을 잠시 유지해 주세요.</p>
+      )}
+      {notice && (
+        <p role="status" className="note">
+          {notice}
+        </p>
+      )}
+      {page >= 2 && admin ? (
+        <div className="card config">
+          {page === 2 && db && <Accounts />}
+          <h2>{page === 2 ? "월별 참여 직원" : "월별 운영 조건"}</h2>
+          {setup && (
+            <p>설정과 직원 변경은 검증 후 접수 설정 시 함께 저장됩니다.</p>
+          )}
+          {!setup && (
+            <p>
+              접수를 시작한 달의 운영 조건은 잠겨 있습니다. 다음 달에서 새
+              조건을 설정하세요.
+            </p>
+          )}
+          <fieldset disabled={!setup}>
+            {page === 2 ? (
+              <>
+                {staff.map((e) => (
+                  <div className="staffrow" key={e.id}>
+                    <b>{e.name}</b>
+                    <select
+                      aria-label="직책"
+                      value={e.role}
+                      onChange={(ev) =>
+                        update(e, {
+                          role: ev.target.value as Person["role"],
+                          quota: ev.target.value === "part" ? 3 : 8,
+                        })
+                      }
+                    >
+                      {Object.entries(roleNames).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                    <label>
+                      {e.role === "part" ? "주 출근" : "월 휴무"}{" "}
+                      <input
+                        type="number"
+                        min="0"
+                        value={e.quota}
+                        onChange={(ev) =>
+                          update(e, { quota: +ev.target.value })
+                        }
+                      />
+                    </label>
+                    <button
+                      title="월 참여 제외"
+                      onClick={() =>
+                        patch({ staff: staff.filter((v) => v !== e) })
+                      }
+                    >
+                      <Trash2 />
+                    </button>
+                  </div>
+                ))}
+                {team
+                  .filter((e) => !staff.some((a) => e.id === a.id))
+                  .map((e) => (
+                    <button
+                      key={e.id}
+                      onClick={() => patch({ staff: [...staff, e] })}
+                    >
+                      <Plus />
+                      {e.name} 참여
+                    </button>
+                  ))}
+                {local && (
+                  <div className="flex">
+                    <input
+                      placeholder="직원 이름"
+                      value={newName}
+                      onChange={(e) => setName(e.target.value)}
+                    />
+                    <button
+                      className="outline"
+                      disabled={!newName.trim()}
+                      onClick={() => {
+                        patch({
+                          staff: [
+                            ...staff,
+                            {
+                              name: newName.trim(),
+                              id: crypto.randomUUID(),
+                              role: "staff",
+                              quota: 8,
+                            },
+                          ],
+                        });
+                        setName("");
+                      }}
+                    >
+                      직원 추가
+                    </button>
+                  </div>
+                )}
+                <button className="primary" onClick={() => go(3)}>
+                  운영 설정으로
+                  <ArrowRight />
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="fields">
+                  <label>
+                    신청 시작일
+                    <input
+                      type="date"
+                      value={x.start}
+                      onChange={(e) => patch({ start: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    신청 종료일
+                    <input
+                      type="date"
+                      value={x.end}
+                      onChange={(e) => patch({ end: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    최소 근무 인원
+                    <input
+                      type="number"
+                      min="1"
+                      value={x.min}
+                      onChange={(e) => patch({ min: +e.target.value })}
+                    />
+                  </label>
+                </div>
+                <h3>날짜별 최소 인원 · 전원 출근</h3>
+                <p>
+                  숫자를 바꾸면 그 날짜에만 적용됩니다. 체크하면 모두
+                  출근합니다.
+                </p>
+                <div className="daysettings">
+                  {ds.map((n) => (
+                    <label key={n}>
+                      {n}일
+                      <input
+                        type="number"
+                        min="1"
+                        disabled={x.mandatory.includes(n)}
+                        value={needed(x, n)}
+                        onChange={(e) =>
+                          patch({
+                            overrides: { ...x.overrides, [n]: +e.target.value },
+                          })
+                        }
+                      />
+                      <input
+                        aria-label={n + "일 전원 출근"}
+                        type="checkbox"
+                        checked={x.mandatory.includes(n)}
+                        onChange={() =>
+                          patch({ mandatory: toggle(x.mandatory, n) })
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+                <div className="flex">
+                  <b>
+                    직원 {staff.length}명 · {supply(x)}인일 여유
+                  </b>
+                  <button className="outline" onClick={() => go(2)}>
+                    직원 관리
+                  </button>
+                  <button
+                    className="outline"
+                    onClick={() =>
+                      run(async () => {
+                        await pre();
+                        say("필수 조건을 만족하는 근무표를 확인했습니다.");
+                      })
+                    }
+                  >
+                    사전 검증
+                  </button>
+                  <button
+                    className="primary"
+                    onClick={() =>
+                      run(async () => {
+                        if (x.end < today())
+                          throw Error(
+                            "신청 종료일이 지났습니다. 날짜를 변경하세요.",
+                          );
+                        await pre();
+                        if (
+                          confirm(
+                            "운영 조건을 저장하고 지정한 기간에 신청을 받을까요?",
+                          )
+                        )
+                          await commit("open", x);
+                      })
+                    }
+                  >
+                    검증 후 접수 설정
+                  </button>
+                </div>
+              </>
+            )}
+          </fieldset>
+        </div>
+      ) : !admin && !published && !isReq ? (
+        <div className="card empty">
+          <CalendarDays />
+          <h2>근무표 공개 전입니다</h2>
+          <button className="primary" onClick={() => go(1)}>
+            휴무 신청 확인
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="workspace">
+            <section className="card board">
+              <div className="toolbar">
+                <div className="flex">
+                  <div className="switch">
+                    <button
+                      className={!list ? "chosen" : ""}
+                      onClick={() => layout(false)}
+                    >
+                      <LayoutGrid />
+                      달력
+                    </button>
+                    <button
+                      className={list ? "chosen" : ""}
+                      onClick={() => layout(true)}
+                    >
+                      <Rows3 />
+                      목록
+                    </button>
+                  </div>
+                  <select
+                    aria-label="직원 필터"
+                    value={filter}
+                    onChange={(e) => focus(e.target.value)}
+                  >
+                    <option value="">전체 직원</option>
+                    {staff.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {buttons}
+              </div>
+              {list ? roster : calendar}
+              <div className="legend">
+                <span>
+                  <i />
+                  {status ? "휴무 직원" : "휴무 신청자"}
+                </span>
+                {status && <span>우측 숫자 · 근무 인원</span>}
+                <span>
+                  <LockKeyhole />
+                  전원 출근
+                </span>
+              </div>
+            </section>
+            <aside>
+              {status && (
+                <section className="card panel">
+                  <div className="split">
+                    <h2>편성 요약</h2>
+                    <small>{staff.length}명</small>
+                  </div>
+                  <div className="summary">
+                    <div
+                      className="ring"
+                      style={{
+                        background:
+                          "conic-gradient(#3164ed " + percent + "%,#eaf0ff 0)",
+                      }}
+                    >
+                      <b>{all.length ? percent + "%" : "—"}</b>
+                    </div>
+                    <div>
+                      <b>휴무 신청 반영률</b>
+                      <p>
+                        총 {all.length}건 중{" "}
+                        <strong>{all.length - missed.length}건</strong> 반영
+                      </p>
+                    </div>
+                  </div>
+                  {errors.length ? (
+                    <p className="warn">{errors.join(" · ")}</p>
+                  ) : (
+                    <div className="ok">
+                      <CheckCircle2 />
+                      필수 근무 조건 충족
+                    </div>
+                  )}
+                </section>
+              )}
+              {isReq && participates && (
+                <section className="card panel">
+                  <h2>내 휴무 신청 · {r.dates.length}일</h2>
+                  <p>
+                    {x.start} ~ {x.end}
+                  </p>
+                  <p>
+                    {canApply
+                      ? "달력에서 날짜를 선택하세요."
+                      : "현재 신청 기간이 아닙니다."}
+                  </p>
+                  <fieldset disabled={!canApply}>
+                    <h3>선호 요일</h3>
+                    <div className="prefs">
+                      {labels.map((l, i) => (
+                        <button
+                          key={i}
+                          className={r.pref.includes(i + 1) ? "active" : ""}
+                          onClick={() =>
+                            request({ ...r, pref: toggle(r.pref, i + 1) })
+                          }
+                        >
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                    {r.dates.map((n) => (
+                      <label className="reason" key={n}>
+                        {n}일
+                        <input
+                          maxLength={240}
+                          placeholder="사유 (선택 · 관리자만 조회)"
+                          value={r.notes[n] || ""}
+                          onChange={(e) =>
+                            request({
+                              ...r,
+                              notes: { ...r.notes, [n]: e.target.value },
+                            })
+                          }
+                        />
+                      </label>
+                    ))}
+                    <button
+                      className="primary wide"
+                      onClick={() =>
+                        run(async () => {
+                          await commit("request", r);
+                          alert("휴무 신청을 저장했습니다.");
+                        })
+                      }
+                    >
+                      신청 저장
+                    </button>
+                  </fieldset>
+                </section>
+              )}
+              {admin && (
+                <section className="card panel">
+                  <h2>
+                    {status ? "미반영 신청" : "신청 충돌"}{" "}
+                    <em>{status ? missed.length : warnings.length}</em>
+                  </h2>
+                  {status
+                    ? missed.map(({ e, n }) => (
+                        <button
+                          className="item"
+                          key={e.id + n}
+                          onClick={() => open(n)}
+                        >
+                          <i className={color(e)}>{e.name[0]}</i>
+                          <b>{e.name}</b>
+                          <span>
+                            {n}일 ({labels[dow(m, n) - 1]})
+                          </span>
+                          <ChevronRight />
+                        </button>
+                      ))
+                    : warnings.map((n) => (
+                        <button
+                          className="item"
+                          key={n}
+                          onClick={() => open(n)}
+                        >
+                          <TriangleAlert />
+                          {n}일 · {asked(n).length}명 신청
+                          <ChevronRight />
+                        </button>
+                      ))}
+                  {!(status ? missed : warnings).length && (
+                    <p>확인할 항목이 없습니다.</p>
+                  )}
+                </section>
+              )}
+              <section className="card panel">
+                <h2>
+                  {status ? "직원별 휴무" : "직원별 신청"}{" "}
+                  <small>{staff.length}명</small>
+                </h2>
+                {staff.map((e) => (
+                  <button
+                    className={"item " + (filter === e.id ? "highlight" : "")}
+                    key={e.id}
+                    onClick={() => focus(filter === e.id ? "" : e.id)}
+                  >
+                    <i className={color(e)}>{e.name[0]}</i>
+                    <b>{e.name}</b>
+                    <small>{roleNames[e.role]}</small>
+                    <span>
+                      {status ? off[e.id]?.length : requests(e).dates.length} /{" "}
+                      {quotaOff(x, e)}일
+                    </span>
+                  </button>
+                ))}
+              </section>
+            </aside>
+          </div>
+        </>
+      )}
+      <dialog ref={dialog}>
+        <div className="split">
+          <h2>
+            {Number(m.slice(5))}월 {d}일 · {status ? "근무표" : "휴무 신청"}
+          </h2>
+          <button aria-label="닫기" onClick={() => dialog.current?.close()}>
+            <X />
+          </button>
+        </div>
+        <p>
+          최소 {needed(x, d)}명 근무 {x.mandatory.includes(d) && "· 전원 출근"}
+        </p>
+        {staff.map((e) => (
+          <div key={e.id} className="item">
+            {chip(e)}
+            <small>
+              {requests(e).dates.includes(d)
+                ? "신청 " + (requests(e).notes[d] || "")
+                : ""}
+            </small>
+            {status && (
+              <button
+                disabled={!draft || !admin}
+                className={off[e.id]?.includes(d) ? "active" : ""}
+                onClick={() => {
+                  patch({ off: { ...off, [e.id]: toggle(off[e.id], d) } });
+                  mark(true);
+                }}
+              >
+                {off[e.id]?.includes(d) ? "휴무" : "근무"}
+              </button>
+            )}
+          </div>
+        ))}
+        {status && draft && (
+          <p>근무·휴무를 눌러 수정한 후 초안을 저장하세요.</p>
+        )}
+        <button
+          className="primary wide"
+          onClick={() => dialog.current?.close()}
+        >
+          확인
+        </button>
+      </dialog>
+    </fieldset>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
