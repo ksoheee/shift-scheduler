@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import QRCode from "qrcode";
 import { db, invite, staffKey, session } from "./store";
-import { roleNames, type Person } from "./domain";
+import { roleNames, type Person, type RosterAction } from "./domain";
 type View = "login" | "register" | "forgot" | "reset";
 const headings = {
   login: "관리자 로그인",
@@ -321,7 +321,13 @@ export function Connect() {
   );
 }
 type Entry = Person & { status: string };
-export function Accounts() {
+export function Accounts({
+  setup,
+  onChange,
+}: {
+  setup: boolean;
+  onChange: (person: Person, action: RosterAction) => void;
+}) {
   const [items, list] = useState<Entry[]>([]),
     [job, choose] = useState<Person["role"]>("staff"),
     [pending, wait] = useState(false),
@@ -372,6 +378,20 @@ export function Accounts() {
         );
         return;
       }
+      const person: Person = item
+        ? { id: item.id, name, role: item.role, quota: item.quota }
+        : {
+            id: r.data.id,
+            name,
+            role: job,
+            quota: Number(fields?.get("quota")),
+          };
+      const action = block
+        ? "block"
+        : !item || item.status === "차단"
+          ? "add"
+          : "reissue";
+      onChange(person, action);
       if (!block) {
         const url = location.origin + "/#staff=" + r.data.token;
         show({
@@ -395,8 +415,9 @@ export function Accounts() {
     <section className="accounts">
       <h2>직원 전용 링크</h2>
       <p>
-        가입 없이 한 기기에서 사용합니다. 등록 또는 차단 후 새로고침하면 월별
-        참여 목록에 반영됩니다. 저장 전 변경 사항은 사라집니다.
+        {setup
+          ? "등록하거나 차단을 해제하면 이번 달에 바로 참여합니다. 차단하면 참여 명단에서 제외됩니다."
+          : "접수가 시작된 달의 참여 명단은 직원 등록이나 차단으로 바뀌지 않습니다."}
       </p>
       <form
         onSubmit={(e) => {
