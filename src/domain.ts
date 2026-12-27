@@ -16,6 +16,8 @@ export type Plan = {
   phase: "setup" | "open" | "closed" | "draft" | "published";
   staff: Person[];
   min: number;
+  season?: Season;
+  seasonMin?: Partial<Record<Season, number>>;
   overrides: Record<number, number>;
   mandatory: number[];
   requests: Record<string, RequestData>;
@@ -235,15 +237,14 @@ export function solve(x: Plan, pre = false): Promise<Off> {
     };
     worker.onmessage = ({ data }) => {
       stop();
-      if (!data.rows || (!pre && data.state !== "OPTIMAL"))
+      if (data.state === "INFEASIBLE")
         return reject(
-          Error(
-            data.error ||
-              (data.state === "INFEASIBLE"
-                ? "편성 불가 · 매니저와 주별 출근 목표, 전원 출근일을 확인하세요."
-                : "최적성 미확인 · 다시 시도하세요."),
+          new Infeasible(
+            "편성 불가 · 매니저와 주별 출근 목표, 전원 출근일을 확인하세요.",
           ),
         );
+      if (!data.rows || (!pre && data.state !== "OPTIMAL"))
+        return reject(Error(data.error || "최적성 미확인 · 다시 시도하세요."));
       const rows = data.rows as { id: string; date: string; work: boolean }[];
       const index = new Map(rows.map((r) => [r.id + "/" + r.date, r.work]));
       if (
@@ -270,4 +271,181 @@ export function solve(x: Plan, pre = false): Promise<Off> {
     };
     worker.postMessage({ x: solverInput(x, pre), seed: 42 });
   });
+}
+
+export function workflow(x: Plan, today: string) {
+  const key =
+    x.phase !== "open"
+      ? x.phase
+      : today < x.start
+        ? "ready"
+        : today > x.end
+          ? "expired"
+          : "open";
+  const steps = {
+    setup: [
+      "조건 설정",
+      "이번 달 근무 조건을 정해 주세요",
+      "근무 조건 설정",
+      3,
+    ],
+    ready: [
+      "신청 시작 전",
+      "신청 기간과 참여 직원을 확인하세요",
+      "근무 조건 보기",
+      3,
+    ],
+    open: ["신청 접수", "휴무 신청을 받고 있어요", "신청 현황 보기", 0],
+    expired: [
+      "기간 종료",
+      "신청 기간이 끝났어요. 근무표를 편성하세요",
+      "자동 편성으로",
+      0,
+    ],
+    closed: [
+      "신청 마감",
+      "신청을 바탕으로 근무표를 편성하세요",
+      "자동 편성으로",
+      0,
+    ],
+    draft: ["검토 중", "공개 전 근무표를 검토하세요", "초안 확인", 0],
+    published: [
+      "공개 완료",
+      "직원에게 근무표를 공개했어요",
+      "확정 근무표 보기",
+      0,
+    ],
+  } as const;
+  const [label, title, button, page] = steps[key];
+  return { key, label, title, button, page };
+}
+
+export class Infeasible extends Error {}
+export function checkResult(error: unknown) {
+  if (error === null)
+    return {
+      state: "feasible",
+      message: "편성 가능 · 모든 필수 조건을 만족하는 근무표를 확인했습니다.",
+    };
+  if (error instanceof Infeasible)
+    return { state: "infeasible", message: error.message };
+  return {
+    state: "unknown",
+    message:
+      "판단 미완료 · " +
+      (error instanceof Error ? error.message : "다시 시도하세요."),
+  };
+}
+
+export function preflight(x: Plan) {
+  const ds = days(x.month),
+    n = ds.length,
+    size = x.staff.length;
+  const invalid =
+    !x.start ||
+    !x.end ||
+    x.start > x.end ||
+    !size ||
+    x.staff.some(
+      (e) =>
+        !e.name.trim() ||
+        !Number.isInteger(e.quota) ||
+        e.quota < 0 ||
+        e.quota > (e.role === "part" ? 7 : n),
+    ) ||
+    [x.min, ...Object.values(x.overrides)].some(
+      (v) => !Number.isInteger(v) || v < 1,
+    );
+  const required = ds.reduce((sum, d) => sum + needed(x, d), 0);
+  const available = x.staff.reduce((sum, e) => sum + n - quotaOff(x, e), 0);
+  const margin = available - required;
+  const managerDays = x.staff
+    .filter((e) => e.role === "manager")
+    .reduce((sum, e) => sum + n - e.quota, 0);
+  const short = ds.filter((d) => needed(x, d) > size);
+  const blocked = x.staff.filter((e) =>
+    e.role === "part"
+      ? weeks(x.month).some(
+          (w) =>
+            w.filter((d) => x.mandatory.includes(d)).length >
+            Math.round((w.length * e.quota) / 7),
+        )
+      : x.mandatory.length > n - e.quota,
+  );
+  const checks = [
+    {
+      label: "전체 근무 인일",
+      ok: margin >= 0,
+      help:
+        Math.max(0, -margin) +
+        "인일 부족 · 직원을 추가하거나 최소 인원을 낮추세요.",
+    },
+    {
+      label: "매니저 근무",
+      ok: managerDays >= n,
+      help:
+        Math.max(0, n - managerDays) +
+        "인일 부족 · 매니저 참여와 휴무 횟수를 확인하세요.",
+    },
+    {
+      label: "날짜별 최소 인원",
+      ok: !short.length,
+      help: short.join(", ") + "일의 최소 인원을 조정하세요.",
+    },
+    {
+      label: "전원 출근일",
+      ok: !blocked.length,
+      help:
+        blocked.map((e) => e.name).join(", ") +
+        " · 전원 출근일과 근무 목표가 충돌합니다.",
+    },
+  ];
+  const state = invalid
+    ? "invalid"
+    : checks.some((c) => !c.ok)
+      ? "infeasible"
+      : "necessary";
+  const message = invalid
+    ? "입력 오류 · 신청 기간, 참여 직원과 인원·횟수를 확인하세요."
+    : state === "infeasible"
+      ? "편성 불가 · 아래 조건을 조정하세요."
+      : "기본 조건 통과 · 사전 검증으로 실제 편성 가능 여부를 확인하세요.";
+  return { required, available, margin, checks, state, message };
+}
+
+export function baseChange(min: number) {
+  return { min, overrides: {} };
+}
+export function dailyChange(x: Plan, day: number, value: number, all: boolean) {
+  const overrides = { ...x.overrides };
+  if (value === x.min) delete overrides[day];
+  else overrides[day] = value;
+  const mandatory = x.mandatory.filter((d) => d !== day);
+  if (all) mandatory.push(day);
+  return { overrides, mandatory: mandatory.sort((a, b) => a - b) };
+}
+
+export type Season = "peak" | "off";
+export function seasonChange(
+  x: Plan,
+  season: Season,
+  value?: number,
+): Partial<Plan> {
+  const seasonMin = { ...x.seasonMin, [x.season ?? "off"]: x.min };
+  const min = value ?? seasonMin[season] ?? x.min;
+  return {
+    season,
+    seasonMin: { ...seasonMin, [season]: min },
+    min,
+    ...(season === (x.season ?? "off") && value !== undefined
+      ? { overrides: {} }
+      : {}),
+  };
+}
+export function suggestMin(x: Plan) {
+  if (preflight(x).state !== "infeasible") return null;
+  for (let min = Math.min(x.staff.length, x.min - 1); min >= 1; min--) {
+    if (preflight({ ...x, min }).state === "necessary") return min;
+  }
+  return null;
 }

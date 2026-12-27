@@ -9,6 +9,7 @@ const click = (name) => p.getByRole("button", { name, exact: true }).click();
 const role = (id) => p.getByLabel("체험 계정").selectOption(id);
 try {
   await p.goto(process.env.URL || "http://127.0.0.1:5191/");
+  await click("초안 확인");
   await p.getByText("편성 요약").waitFor();
   await p.evaluate(() => document.fonts.ready);
   if (process.env.W)
@@ -21,7 +22,8 @@ try {
   await click("확정 및 공개");
   await p.getByText("공개 완료").waitFor();
   await role("C");
-  await p.getByText("편성 요약").waitFor();
+  await p.getByText("직원별 휴무", { exact: false }).waitFor();
+  assert.equal(await p.getByText("편성 요약").count(), 0);
   await p.setViewportSize({ width: 390, height: 844 });
   await p.waitForTimeout(250);
   if (process.env.W)
@@ -29,10 +31,10 @@ try {
   assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
   await role("admin");
   await click("다음 달");
-  await p.locator("header").getByText("운영 설정").click();
+  await click("근무 조건 설정");
   await p.locator("input[type=date]").first().fill("2020-01-01");
   await p.locator("input[type=date]").last().fill("2035-01-01");
-  await click("검증 후 접수 설정");
+  await click("근무 조건 설정 완료");
   await p.getByText("신청 접수").waitFor();
   await click("근무표");
   await role("C");
