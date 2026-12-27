@@ -611,10 +611,6 @@ dialog::backdrop {
   min-height: 45vh;
   gap: 14px;
 }
-.empty {
-  padding: 20px;
-  text-align: center;
-}
 .center {
   min-height: 100vh;
 }

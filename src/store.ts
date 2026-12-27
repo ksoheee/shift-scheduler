@@ -1,6 +1,12 @@
-import { example } from "./example";
+import { crowded, example, past } from "./example";
 import { createClient } from "@supabase/supabase-js";
-import { initial, sample, issues, type Plan, type Person } from "./domain";
+import {
+  initial,
+  sample,
+  issues,
+  type Plan,
+  type Person,
+} from "./domain";
 const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export const invite = location.hash.startsWith("#staff=")
@@ -25,7 +31,41 @@ export const today = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(
     new Date(),
   );
-const storage = (m: string) => "haru.v1." + m;
+export const tour = local && new URLSearchParams(location.search).has("tour");
+export const scenarios = {
+  setup: "근무 조건 설정 전",
+  ready: "신청 시작 전",
+  open: "신청 받는 중",
+  crowded: "신청이 몰린 경우",
+  closed: "신청 마감 · 편성 전",
+  draft: "자동 편성 후 · 확정 전",
+  published: "확정 근무표",
+  infeasible: "편성 불가 (인원 부족)",
+  unknown: "판정 불가 (시간 초과 흉내)",
+};
+export type Scenario = keyof typeof scenarios;
+const scenario = new URLSearchParams(location.search).get("tour") ?? "";
+export const preview = tour
+  ? scenario in scenarios
+    ? (scenario as Scenario)
+    : "setup"
+  : null;
+export const demoMonth =
+  !preview || ["closed", "draft", "published"].includes(preview)
+    ? "2026-12"
+    : "2027-01";
+const prefix = tour ? "haru.tour." + preview + "." : "haru.v1.";
+const storage = (m: string) => prefix + m;
+const teamKey = tour ? prefix + "team" : "haru.team";
+export function resetDemo() {
+  for (const key of Object.keys(localStorage))
+    if (key.startsWith(prefix) || key === teamKey) localStorage.removeItem(key);
+}
+function after(n: number) {
+  const d = new Date(today() + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
 export async function load(m: string, who: string): Promise<State> {
   if (db) {
     if (session) {
@@ -53,12 +93,45 @@ export async function load(m: string, who: string): Promise<State> {
   const base = sample(),
     text = localStorage.getItem(storage(m));
   const team: Person[] =
-    JSON.parse(localStorage.getItem("haru.team") || "null") || base.staff;
+    JSON.parse(localStorage.getItem(teamKey) || "null") || base.staff;
   const plan: Plan = text
     ? JSON.parse(text)
     : m === base.month
-      ? { ...base, ...structuredClone(example), phase: "draft" }
-      : initial(m, team);
+      ? {
+          ...base,
+          ...structuredClone(example),
+          phase:
+            preview === "closed"
+              ? "closed"
+              : tour && preview !== "draft"
+                ? "published"
+                : "draft",
+        }
+      : m === "2026-11"
+        ? { ...initial(m, base.staff), ...structuredClone(past) }
+        : initial(m, team);
+  if (preview === "closed" && !text && m === base.month) plan.off = {};
+  if (preview && !text && m === "2027-01") {
+    plan.start = today();
+    plan.end = after(5);
+    if (preview === "ready") {
+      plan.phase = "open";
+      plan.start = after(2);
+      plan.end = after(7);
+    }
+    if (preview === "open") {
+      plan.phase = "open";
+      plan.requests = structuredClone(example.requests);
+      delete plan.requests.A;
+      delete plan.requests.H;
+    }
+    if (preview === "crowded") {
+      plan.phase = "open";
+      plan.requests = structuredClone(crowded);
+    }
+    if (preview === "infeasible") plan.min = 7;
+  }
+  if (plan.phase === "open" && today() > plan.end) plan.phase = "closed";
   if (who !== "admin") {
     if (!plan.staff.some((e) => e.id === who) || plan.phase === "setup")
       return { me: who, admin: false, team: [], plan: null };
@@ -71,9 +144,12 @@ export async function load(m: string, who: string): Promise<State> {
           notes: {},
         };
   }
-  return { me: who, admin: who === "admin", team, plan };
+  // 체험용 관리자는 매니저 강민서를 겸한다.
+  const admin = who === "admin";
+  return { me: admin ? "A" : who, admin, team, plan };
 }
-export type Action = "open" | "close" | "request" | "draft" | "publish";
+export type Action =
+  "conditions" | "open" | "close" | "request" | "draft" | "publish";
 export async function save(
   x: Plan,
   me: string,
@@ -107,12 +183,37 @@ export async function save(
   if (action === "open") {
     Object.assign(p, payload);
     p.phase = "open";
-    localStorage.setItem("haru.team", JSON.stringify(p.staff));
+    localStorage.setItem(teamKey, JSON.stringify(p.staff));
+  }
+  if (action === "conditions") {
+    if (p.phase !== "closed" && p.phase !== "open")
+      throw Error("자동 편성 후에는 조건을 변경할 수 없습니다.");
+    const { start, end, min, season, seasonMin, mandatory, overrides } =
+      payload as Plan;
+    Object.assign(p, {
+      start,
+      end,
+      min,
+      season,
+      seasonMin,
+      mandatory,
+      overrides,
+    });
   }
   if (action === "close") p.phase = "closed";
   if (action === "request") {
     if (p.phase !== "open" || today() < p.start || today() > p.end)
       throw Error("신청 기간을 확인하세요.");
+    const req = payload as Plan["requests"][string],
+      person = p.staff.find((e) => e.id === me);
+    if (
+      !person ||
+      req.dates.some(
+        (d) => p.mandatory.includes(d) && !p.requests[me]?.dates.includes(d),
+      ) ||
+      (person.role !== "part" && req.dates.length > person.quota)
+    )
+      throw Error("신청 한도와 전원 출근일을 확인하세요.");
     Object.assign(p.requests, { [me]: payload });
   }
   if (action === "draft") {

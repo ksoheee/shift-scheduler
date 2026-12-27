@@ -23,7 +23,6 @@ type Props = {
   actions: ReactNode;
 };
 export function RequestStatus({ plan: x, progress, actions }: Props) {
-  const [review, setReview] = useState(false);
   const [day, select] = useState<number | null>(null);
   const [feedback, setFeedback] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -51,23 +50,6 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
         {x.start} ~ {x.end}
       </section>
     );
-  if (closed && !review)
-    return (
-      <section className="card panel intake-summary">
-        <div>
-          <strong>{month}월 휴무 신청 마감</strong>
-          {count}
-          <span>특정 날짜 신청</span> {rows.reduce((n, r) => n + r.count, 0)}건
-          · 신청이 몰린 날짜 {crowded.length}일 · 미신청 {missing.length}명
-        </div>
-        <div className="intake-tools">
-          <button className="outline" onClick={() => setReview(true)}>
-            신청 내역 보기
-          </button>
-          {actions}
-        </div>
-      </section>
-    );
   const detail = rows.find((r) => r.day === day);
   return (
     <div className="request-progress">
@@ -87,21 +69,13 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
           </div>
         </div>
         <div className="intake-tools">
-          {closed ? (
-            <button className="outline" onClick={() => setReview(false)}>
-              자동 편성으로
+          {!closed && !!missing.length && (
+            <button className="outline" onClick={() => show(null)}>
+              <Bell />
+              미신청자 알림
             </button>
-          ) : (
-            <>
-              {!!missing.length && (
-                <button className="outline" onClick={() => show(null)}>
-                  <Bell />
-                  미신청자 알림
-                </button>
-              )}
-              {actions}
-            </>
           )}
+          {actions}
         </div>
       </section>
       {!!crowded.length && (

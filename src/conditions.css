@@ -1,0 +1,309 @@
+.condition-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 29%);
+  align-items: start;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+.condition-main,
+.condition-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.condition-layout .card {
+  background: white;
+  margin: 0;
+  padding: 22px;
+}
+.condition-layout h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+}
+.condition-main small,
+.condition-title,
+.count-line,
+.counter,
+.date-range,
+.all-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.count-line {
+  font-size: 16px;
+}
+.condition-main small {
+  margin-top: 12px;
+  gap: 5px;
+}
+.counter {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  gap: 0;
+}
+.counter input {
+  border: 0;
+  width: 51px;
+  padding: 10px 0;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+  appearance: textfield;
+}
+.counter input::-webkit-inner-spin-button,
+.counter input::-webkit-outer-spin-button {
+  appearance: none;
+}
+.counter button {
+  padding: 12px;
+}
+.date-range label {
+  display: grid;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.date-range span {
+  margin-top: 22px;
+}
+.date-range input {
+  width: 100%;
+  min-height: 42px;
+}
+.condition-title,
+.all-toggle {
+  justify-content: space-between;
+}
+.condition-title {
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.condition-title h2,
+.condition-title small {
+  margin: 0;
+}
+.day-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+.day-grid strong {
+  text-align: center;
+  padding: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.day-grid button {
+  border: 1px solid var(--line);
+  display: grid;
+  justify-content: start;
+  text-align: left;
+  gap: 4px;
+  min-height: 58px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+.day-grid button:hover:not(:disabled),
+.day-grid .custom {
+  background: #eef4ff;
+  border-color: var(--blue);
+}
+.day-grid button:disabled {
+  opacity: 1;
+}
+.day-grid span {
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+}
+.day-grid .must {
+  background: repeating-linear-gradient(135deg, #f1f4fa 0 5px, white 5px 10px);
+}
+.day-grid .must span {
+  color: inherit;
+  font-weight: 650;
+}
+.day-grid svg {
+  width: 12px;
+}
+.day-grid strong:nth-child(6),
+.day-grid [data-weekday="6"] b {
+  color: var(--blue);
+}
+.day-grid strong:nth-child(7),
+.day-grid [data-weekday="7"] b {
+  color: #d3394b;
+}
+.condition-side .capacity div {
+  background: #f1f4f9;
+  padding: 14px 12px;
+}
+.condition-side .capacity b {
+  font-size: 22px;
+}
+.condition-side .outcome {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+}
+.condition-side .necessary,
+.condition-side .feasible {
+  color: #10775d;
+}
+.condition-side .pass svg {
+  color: #10775d;
+}
+.condition-summary {
+  max-width: 960px;
+}
+.condition-summary .split {
+  min-height: 42px;
+  margin-bottom: 12px;
+}
+.condition-summary dl {
+  margin: 0;
+  padding: 8px 28px;
+  font-size: 16px;
+}
+.condition-summary dt {
+  width: 150px;
+}
+.condition-summary dd p {
+  margin: 4px 0 0;
+}
+.good {
+  color: #10775d;
+}
+.condition-side .capacity small {
+  font-size: 11px;
+}
+.condition-side .requirements {
+  grid-template-columns: 1fr;
+  margin: 18px 0;
+}
+.condition-side .primary {
+  padding: 14px;
+}
+.condition-side .card > small {
+  display: block;
+  text-align: center;
+  margin-top: 12px;
+}
+.day-modal .count-line {
+  margin: 12px 0 24px;
+  flex-wrap: wrap;
+}
+.day-modal h2 {
+  margin: 0;
+}
+.all-toggle {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 20px 0;
+}
+.all-toggle small {
+  display: block;
+  margin-top: 4px;
+}
+.all-toggle input {
+  width: 20px;
+  height: 20px;
+}
+.modal-end {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  text-align: right;
+}
+@media (max-width: 950px) {
+  .condition-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nav {
+    gap: 4px;
+  }
+}
+@media (max-width: 760px) {
+  .condition-layout .card {
+    padding: 14px;
+  }
+  .day-grid {
+    gap: 3px;
+  }
+  .day-grid button {
+    padding: 5px 2px;
+    font-size: 12px;
+    justify-content: center;
+    text-align: center;
+  }
+  .day-grid span {
+    font-size: 10px;
+    justify-content: center;
+  }
+  .day-grid svg {
+    display: none;
+  }
+  .date-range {
+    gap: 5px;
+  }
+  .date-range input {
+    font-size: 12px;
+    padding: 5px 2px;
+  }
+  .nav button {
+    white-space: nowrap;
+  }
+  .count-line {
+    gap: 6px;
+  }
+  .counter button {
+    padding: 10px 8px;
+  }
+}
+.demo-jump {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  color: var(--blue);
+  font-weight: 600;
+}
+.demo-jump select {
+  margin-left: 6px;
+}
+
+.history {
+  margin-bottom: 16px;
+}
+.history label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+.check-note {
+  margin-top: 12px;
+}
+.lead {
+  margin: -12px 0 16px;
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .condition-summary dl {
+    padding: 4px 16px;
+    font-size: 15px;
+  }
+  .condition-summary dt {
+    width: 100px;
+  }
+  .condition-summary dd {
+    word-break: keep-all;
+  }
+}
