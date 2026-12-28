@@ -49,18 +49,23 @@ try {
     assert.deepEqual(await p.locator(".nav button").allTextContents(), [
       "홈",
       "근무표",
-      "변경 요청",
-      "지난 근무표",
       "직원 관리",
+      "운영 설정",
+      "휴무 신청",
     ]);
     await click("신청 현황 보기");
     await p.locator(".board").waitFor();
-    await click("근무 조건");
+    await fits();
+    await capture("requests");
+    await click("운영 설정");
+    await p.getByText("하루 5명").waitFor();
+    await fits();
+    await click("수정하기");
     assert(await p.getByLabel("신청 시작일").isEnabled());
     await click("홈");
+    await click("운영 설정");
     await click("다음 달");
-    await click("근무 조건 설정");
-    await p.getByText(/기본 조건 통과/).waitFor();
+    await p.getByText("인원 조건을 충족해요").waitFor();
     await fits();
     await capture("conditions");
     await click("성수기");
@@ -87,51 +92,47 @@ try {
       await p.locator(".day-grid button[aria-label$='일 9명']").count(),
       31,
     );
-    await p.getByText(/편성 불가 · 아래/).waitFor();
+    await p.getByText(/편성 불가\. 아래/).waitFor();
     await min.fill("5");
     if (width === 1360) {
       await click("사전 검증");
-      await p.getByText(/편성 가능 · 모든/).waitFor({ timeout: 32000 });
+      await p.getByText(/편성 가능\. 모든/).waitFor({ timeout: 32000 });
       await min.fill("4");
-      await p.getByText(/기본 조건 통과/).waitFor();
+      await p.getByText("인원 조건을 충족해요").waitFor();
     }
     await click("이전 달");
     await p.getByLabel("체험 계정").selectOption("C");
-    await p.getByText("휴무 신청 확인", { exact: true }).waitFor();
+    await p.getByText("신청했어요. 마감 전까지 고칠 수 있어요").waitFor();
+    assert.deepEqual(await p.locator(".nav button").allTextContents(), [
+      "홈",
+      "캘린더",
+      "내 요청",
+    ]);
+    await fits();
+    await capture("staff-home");
+    await click("캘린더");
+    await p.getByText("직원별 신청", { exact: false }).waitFor();
+    await click("내 요청");
+    await p.getByText("근무 교환", { exact: true }).waitFor();
+    await fits();
+    await click("홈");
     assert((await p.locator(".nav").boundingBox()).y < 100);
-    await click("휴무 신청 확인");
-    assert(await p.locator(".cell.forced").first().isDisabled());
+    await click("신청 내용 고치기");
+    await p.getByText("선호 휴무 요일").waitFor();
+    await fits();
+    await capture("staff-request");
+    await click("다음");
+    assert(await p.locator(".day-grid .must").first().isDisabled());
     assert.equal(
-      await p.locator(".panel .item span").filter({ hasText: " / " }).count(),
-      1,
+      await p
+        .getByRole("button", { name: "25일 3명 신청", exact: true })
+        .getAttribute("aria-pressed"),
+      "true",
     );
-    assert.equal(
-      await p.locator(".admin-home, .conditions, .flow-steps").count(),
-      0,
-    );
+    assert.equal(await p.locator(".admin-home, .conditions").count(), 0);
     await fits();
     await p.close();
     console.log(width, "OK");
-  }
-  if (!process.env.BASELINE) {
-    const p = await b.newPage({ viewport: { width: 390, height: 844 } });
-    p.setDefaultTimeout(4000);
-    await p.goto(process.env.URL + "?tour=setup");
-    await p.getByText("날짜별 설정").waitFor();
-    await p.getByRole("button", { name: "지난 근무표", exact: true }).click();
-    await p.getByText(/확정 근무표 · 8명/).waitFor();
-    await p.getByRole("button", { name: "변경 요청", exact: true }).click();
-    await p.getByText(/체험용 예시/).waitFor();
-    for (const [phase, title] of [
-      ["open", "신청 마감"],
-      ["draft", "다시 편성"],
-      ["published", "공개 완료"],
-    ]) {
-      await p.getByLabel("체험할 단계").selectOption(phase);
-      await p.getByText(title, { exact: true }).waitFor();
-    }
-    await p.close();
-    console.log("tour OK");
   }
 } finally {
   await b.close();

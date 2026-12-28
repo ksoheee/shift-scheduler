@@ -21,6 +21,8 @@ export type Plan = {
   overrides: Record<number, number>;
   mandatory: number[];
   requests: Record<string, RequestData>;
+  // 직원에게는 최소 인원 대신 계산된 날짜만 온다.
+  crowded?: number[];
   off: Off;
   start: string;
   end: string;
@@ -49,7 +51,11 @@ export function shift(month: string, k: number) {
 }
 export type RosterAction = "add" | "block" | "reissue";
 
-export function changeRoster(plan: Plan, person: Person, action: RosterAction): Plan {
+export function changeRoster(
+  plan: Plan,
+  person: Person,
+  action: RosterAction,
+): Plan {
   if (plan.phase !== "setup" || action === "reissue") return plan;
   const present = plan.staff.some((p) => p.id === person.id);
   if (present === (action === "add")) return plan;
@@ -114,6 +120,10 @@ export function sample() {
   });
   return x;
 }
+export function shortDate(date: string) {
+  const [, m, d] = date.split("-").map(Number);
+  return `${m}/${d}(${" 월화수목금토일"[dow(date.slice(0, 7), d)]})`;
+}
 export const needed = (x: Plan, d: number) =>
   x.mandatory.includes(d) ? x.staff.length : (x.overrides[d] ?? x.min);
 export const quotaOff = (x: Plan, e: Person) =>
@@ -141,8 +151,17 @@ export function requestProgress(x: Plan) {
     const excess = Math.max(count - capacity, manager ? 1 : 0);
     return { day, count, capacity, excess, manager };
   });
-  return { submitted: x.staff.length - missing.length, missing, days: rows.filter((r) => r.count > 0) };
+  return {
+    submitted: x.staff.length - missing.length,
+    missing,
+    days: rows.filter((r) => r.count > 0),
+  };
 }
+export const crowdedDays = (x: Plan) =>
+  x.crowded ??
+  requestProgress(x)
+    .days.filter((r) => r.excess)
+    .map((r) => r.day);
 export function conflicts(x: Plan) {
   return days(x.month).filter((d) => {
     let on = x.staff.filter((e) => !x.requests[e.id]?.dates.includes(d));
@@ -240,11 +259,13 @@ export function solve(x: Plan, pre = false): Promise<Off> {
       if (data.state === "INFEASIBLE")
         return reject(
           new Infeasible(
-            "편성 불가 · 매니저와 주별 출근 목표, 전원 출근일을 확인하세요.",
+            "편성 불가. 매니저와 주별 출근 목표, 전원 출근일을 확인하세요.",
           ),
         );
       if (!data.rows || (!pre && data.state !== "OPTIMAL"))
-        return reject(Error(data.error || "최적성 미확인 · 다시 시도하세요."));
+        return reject(
+          Error(data.error || "최적성을 확인하지 못했습니다. 다시 시도하세요."),
+        );
       const rows = data.rows as { id: string; date: string; work: boolean }[];
       const index = new Map(rows.map((r) => [r.id + "/" + r.date, r.work]));
       if (
@@ -299,13 +320,13 @@ export function workflow(x: Plan, today: string) {
     expired: [
       "기간 종료",
       "신청 기간이 끝났어요. 근무표를 편성하세요",
-      "자동 편성으로",
+      "자동 편성 실행",
       0,
     ],
     closed: [
       "신청 마감",
       "신청을 바탕으로 근무표를 편성하세요",
-      "자동 편성으로",
+      "자동 편성 실행",
       0,
     ],
     draft: ["검토 중", "공개 전 근무표를 검토하세요", "초안 확인", 0],
@@ -325,14 +346,14 @@ export function checkResult(error: unknown) {
   if (error === null)
     return {
       state: "feasible",
-      message: "편성 가능 · 모든 필수 조건을 만족하는 근무표를 확인했습니다.",
+      message: "편성 가능. 모든 필수 조건을 만족하는 근무표를 확인했습니다.",
     };
   if (error instanceof Infeasible)
     return { state: "infeasible", message: error.message };
   return {
     state: "unknown",
     message:
-      "판단 미완료 · " +
+      "판단 미완료. " +
       (error instanceof Error ? error.message : "다시 시도하세요."),
   };
 }
@@ -378,14 +399,14 @@ export function preflight(x: Plan) {
       ok: margin >= 0,
       help:
         Math.max(0, -margin) +
-        "인일 부족 · 직원을 추가하거나 최소 인원을 낮추세요.",
+        "인일 부족. 직원을 추가하거나 최소 인원을 낮추세요.",
     },
     {
       label: "매니저 근무",
       ok: managerDays >= n,
       help:
         Math.max(0, n - managerDays) +
-        "인일 부족 · 매니저 참여와 휴무 횟수를 확인하세요.",
+        "인일 부족. 매니저 참여와 휴무 횟수를 확인하세요.",
     },
     {
       label: "날짜별 최소 인원",
@@ -397,7 +418,7 @@ export function preflight(x: Plan) {
       ok: !blocked.length,
       help:
         blocked.map((e) => e.name).join(", ") +
-        " · 전원 출근일과 근무 목표가 충돌합니다.",
+        "의 근무 목표가 전원 출근일과 충돌합니다.",
     },
   ];
   const state = invalid
@@ -406,10 +427,10 @@ export function preflight(x: Plan) {
       ? "infeasible"
       : "necessary";
   const message = invalid
-    ? "입력 오류 · 신청 기간, 참여 직원과 인원·횟수를 확인하세요."
+    ? "입력 오류. 신청 기간, 참여 직원, 인원, 횟수를 확인하세요."
     : state === "infeasible"
-      ? "편성 불가 · 아래 조건을 조정하세요."
-      : "기본 조건 통과 · 사전 검증으로 실제 편성 가능 여부를 확인하세요.";
+      ? "편성 불가. 아래 조건을 조정하세요."
+      : "기본 조건 통과. 사전 검증으로 실제 편성 가능 여부를 확인하세요.";
   return { required, available, margin, checks, state, message };
 }
 

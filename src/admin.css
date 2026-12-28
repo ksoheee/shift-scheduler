@@ -6,8 +6,7 @@
 .home-lead,
 .home-links,
 .home-links button,
-.requirements div,
-.flow-steps {
+.requirements div {
   display: flex;
   align-items: center;
 }
@@ -79,28 +78,40 @@
 .conditions {
   background: #f5f7fb;
 }
-.flow-steps {
-  padding: 0;
-  margin: 0 0 16px;
-  list-style: none;
-  border-radius: 12px;
-  background: white;
-  border: 1px solid var(--line);
-  overflow: hidden;
-}
-.flow-steps li {
-  flex: 1;
-  text-align: center;
-  color: var(--muted);
-  padding: 12px 0;
-  font-weight: 600;
-}
-.flow-steps li.done {
+.back {
+  margin-bottom: 12px;
   color: var(--blue);
 }
-.flow-steps [aria-current] {
-  background: var(--blue);
-  color: white;
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.home-lead .home-actions button {
+  min-width: 152px;
+  margin: 0;
+  padding: 14px 20px;
+  font-size: 14px;
+}
+.my-results {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.my-results li {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+}
+.my-results span {
+  font-weight: 600;
+}
+.my-results .missed {
+  color: #a34510;
+}
+.my-results .applied {
+  color: #087b5a;
 }
 .conditions {
   border-radius: 14px;
@@ -163,7 +174,6 @@
     gap: 4px;
     padding: 10px;
   }
-  .flow-steps li,
   .nav button {
     font-size: 12px;
   }

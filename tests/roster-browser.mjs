@@ -75,7 +75,12 @@ try {
         await click("관리자 로그인");
         await click("직원 관리");
         const rows = page.locator(".staffrow");
+        await page
+          .getByRole("button", { name: / 수정$/ })
+          .first()
+          .click();
         await rows.first().locator("input").fill("6");
+        await click("저장");
         await page.getByPlaceholder("이름", { exact: true }).fill("가상 직원");
         await click("등록 및 발급");
         await click("닫기");
@@ -85,11 +90,11 @@ try {
           await page.locator(".config").screenshot({ path: process.env.SHOTS });
         if (!process.env.BASELINE) {
           assert.equal(await rows.count(), 2);
-          assert.equal(await rows.first().locator("input").inputValue(), "6");
+          assert.match(await rows.first().innerText(), /월 휴무 6회/);
           await click("차단");
           await page.getByText(/차단 해제 및 발급/).waitFor();
           assert.equal(await rows.count(), 1);
-          assert.equal(await rows.first().locator("input").inputValue(), "6");
+          assert.match(await rows.first().innerText(), /월 휴무 6회/);
         }
       } else {
         await page.getByText(/등록된 근무 일정이 없습니다/).waitFor();
