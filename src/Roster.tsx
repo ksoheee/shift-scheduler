@@ -7,14 +7,17 @@ import {
   LockKeyhole,
   Rows3,
   Table2,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import {
+  crowdedDays,
   days,
   dow,
   issues,
   needed,
   quotaOff,
+  requestProgress,
   roleNames,
   weeks,
   type Off,
@@ -39,10 +42,12 @@ function Table({
   me,
   shown,
   staff,
+  hot,
   open,
 }: Omit<Props, "actions" | "edit"> & {
   shown: number[];
   staff: Person[];
+  hot: number[];
   open: (d: number) => void;
 }) {
   const working = (d: number) =>
@@ -50,6 +55,7 @@ function Table({
   const mark = (d: number) =>
     (dow(x.month, d) > 5 ? "weekend " : "") +
     (dow(x.month, d) === 1 && d !== shown[0] ? "week-start " : "") +
+    (hot.includes(d) ? "hot " : "") +
     (x.mandatory.includes(d) ? "all-work " : "");
   return (
     <div className="roster-scroll" tabIndex={0} aria-label="직원별 근무표">
@@ -64,9 +70,17 @@ function Table({
                 className={mark(d)}
                 data-weekday={dow(x.month, d)}
               >
-                <button aria-label={d + "일 상세"} onClick={() => open(d)}>
+                <button
+                  aria-label={
+                    d + "일 상세" + (hot.includes(d) ? ", 신청 몰림" : "")
+                  }
+                  onClick={() => open(d)}
+                >
                   <b>{d}</b>
-                  {labels[dow(x.month, d) - 1]}
+                  <span>
+                    {labels[dow(x.month, d) - 1]}
+                    {hot.includes(d) && <TriangleAlert />}
+                  </span>
                 </button>
               </th>
             ))}
@@ -160,6 +174,26 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
     ds = days(m),
     ws = weeks(m),
     { off, staff } = x;
+  // 공개한 뒤에는 결과만 보여 준다.
+  const hot = x.phase === "published" ? [] : crowdedDays(x);
+  const hotTag = (n: number) =>
+    hot.includes(n) && (
+      <small className="hotTag">
+        <TriangleAlert />
+        몰림
+      </small>
+    );
+  const progress = requestProgress(x).days;
+  const crowd = (n: number) => {
+    const row = progress.find((r) => r.day === n)!;
+    return (
+      `${row.count}명 신청` +
+      (admin
+        ? `, 휴무 가능 ${row.capacity}명` +
+          (row.manager ? ", 매니저 모두 신청" : "")
+        : "")
+    );
+  };
   const active = staff.filter((e) => !filter || filter === e.id);
   const requests = (e: Person) => x.requests[e.id]?.dates ?? [];
   const people = (n: number) =>
@@ -199,9 +233,17 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
             return (
               <button
                 key={i}
-                className={"cell " + (mandatory ? "forced" : "")}
+                className={
+                  "cell " +
+                  (mandatory ? "forced" : hot.includes(n) ? "hot" : "")
+                }
                 onClick={() => open(n)}
-                aria-label={n + "일 " + listed.map((e) => e.name).join(" ")}
+                aria-label={
+                  n +
+                  "일 " +
+                  (hot.includes(n) ? "신청 몰림 " : "") +
+                  listed.map((e) => e.name).join(" ")
+                }
               >
                 <span className="date">
                   {n}
@@ -212,6 +254,7 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
                   ) : null}
                 </span>
                 {mandatory && <small className="forcedTag">전원 출근</small>}
+                {hotTag(n)}
                 <div className="chips">
                   {listed.slice(0, 4).map(chip)}
                   {listed.length > 4 && <small>+{listed.length - 4}</small>}
@@ -235,6 +278,7 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
               .filter((e) => active.includes(e))
               .map(chip)}
           </div>
+          {hotTag(n)}
           <small>
             {has
               ? staff.length - people(n).length + "명 근무"
@@ -327,6 +371,7 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
             me={me}
             shown={weekly ? ws[week] : ds}
             staff={active}
+            hot={hot}
             open={open}
           />
         ) : view === "list" ? (
@@ -348,6 +393,12 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
               <i className="all-work" />
               전원 출근일
             </span>
+            {!!hot.length && (
+              <span>
+                <i className="hot" />
+                신청이 몰린 날짜
+              </span>
+            )}
             {admin && <span className="danger">빨간 숫자는 인원 부족</span>}
           </div>
         ) : (
@@ -357,6 +408,12 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
               {has ? "휴무 직원" : "휴무 신청자"}
             </span>
             {has && <span>오른쪽 숫자는 근무 인원</span>}
+            {!!hot.length && (
+              <span className="hotTag">
+                <TriangleAlert />
+                신청이 몰린 날짜
+              </span>
+            )}
             <span>
               <LockKeyhole />
               전원 출근
@@ -399,6 +456,22 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
                 </div>
               )}
             </section>
+            {!!hot.length && (
+              <section className="card panel">
+                <h2>
+                  신청이 몰린 날짜 <em>{hot.length}</em>
+                </h2>
+                {hot.map((n) => (
+                  <button className="item" key={n} onClick={() => open(n)}>
+                    <b>
+                      {n}일 ({labels[dow(m, n) - 1]})
+                    </b>
+                    <span>{crowd(n)}</span>
+                    <ChevronRight />
+                  </button>
+                ))}
+              </section>
+            )}
             <section className="card panel">
               <h2>
                 휴무 신청 미반영 <em>{missed.length}</em>
@@ -452,6 +525,12 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
           {admin && "최소 " + needed(x, d) + "명 근무 "}
           {x.mandatory.includes(d) && "(전원 출근)"}
         </p>
+        {hot.includes(d) && (
+          <p className="hot-note">
+            <TriangleAlert />
+            신청이 몰린 날짜예요. {crowd(d)}
+          </p>
+        )}
         {staff.map((e) => (
           <div key={e.id} className="item">
             {chip(e)}

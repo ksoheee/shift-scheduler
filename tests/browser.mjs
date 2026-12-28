@@ -35,8 +35,8 @@ try {
     await p.screenshot({ path: process.env.W + "/mobile.png" });
   assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
   await role("admin");
+  await click("운영 설정");
   await click("다음 달");
-  await click("근무 조건 설정");
   await p.locator("input[type=date]").first().fill("2020-01-01");
   await p.locator("input[type=date]").last().fill("2035-01-01");
   await click("근무 조건 설정 완료");
@@ -44,6 +44,8 @@ try {
   await click("수정하기");
   await click("수정 취소");
   await role("C");
+  await click("내 요청");
+  await click("다음 달");
   await click("휴무 신청하기");
   await click("금");
   await click("다음");
@@ -55,9 +57,10 @@ try {
   await p.waitForFunction(() =>
     localStorage.getItem("haru.v1.2027-01")?.includes("개인 일정"),
   );
-  await p.getByText("신청했어요. 마감 전까지 고칠 수 있어요").waitFor();
+  await click("신청 내용 고치기");
   await role("admin");
   await click("휴무 신청");
+  await click("다음 달");
   await click("다음");
   await click("4일 0명 신청");
   await click("다음");
@@ -67,11 +70,7 @@ try {
   await p.getByText("2 / 8명 제출").waitFor();
   await click("신청 마감");
   await p.getByRole("button", { name: "자동 편성", exact: true }).waitFor();
-  await role("C");
-  await p.getByText("관리자가 1월 근무표를 만들고 있어요").waitFor();
-  await role("admin");
-  await click("홈");
-  await click("자동 편성 실행");
+  await click("자동 편성");
   await p.getByText("편성 요약").waitFor();
   await click("확정 및 공개");
   await p.getByText("공개 완료").waitFor();

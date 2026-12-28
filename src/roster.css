@@ -38,7 +38,8 @@
   min-width: 34px;
   height: 46px;
   padding: 0;
-  border-bottom: 1px solid #eef1f6;
+  border-bottom: 1px solid #dfe5ee;
+  border-left: 1px solid #dfe5ee;
   white-space: nowrap;
 }
 .roster-table thead th {
@@ -72,6 +73,8 @@
   position: sticky;
   left: 0;
   z-index: 1;
+  border-left: 0;
+  box-shadow: 1px 0 #b9c5d8;
   min-width: 124px;
   padding: 0 12px 0 20px;
   text-align: left;
@@ -90,7 +93,69 @@
   background-color: #f7f9fd;
 }
 .roster-table .week-start {
-  border-left: 1px solid #d9e0eb;
+  border-left: 2px solid #b9c5d8;
+}
+.roster-table .hot {
+  background: #fff8ee;
+}
+.roster-table thead .hot,
+.legend.table-legend i.hot {
+  background: #ffe3bd;
+}
+.roster-table thead svg {
+  width: 11px;
+  height: 11px;
+  margin-left: 1px;
+  color: #a34510;
+  vertical-align: -1px;
+}
+.hotTag,
+.hot-note {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #a34510;
+  font-weight: 650;
+}
+.hotTag svg,
+.hot-note svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: #a34510;
+}
+.hot-note {
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff3e4;
+}
+.cell.hot {
+  background: #fff8ee;
+}
+.staff-dialog label {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.config .staff-dialog label input,
+.staffrow .staff-dialog label select {
+  width: 100%;
+  padding: 12px;
+}
+.staff-dialog [role="alert"] {
+  color: #b3202f;
+}
+.dialog-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 22px;
+}
+.staffrow .dialog-buttons button {
+  flex: 1;
+  padding: 13px;
 }
 .roster-table .all-work,
 .legend.table-legend i.all-work {
@@ -114,7 +179,8 @@
 .roster-table i.unmet,
 .legend.table-legend i.unmet {
   color: #a34510;
-  background: #ffedd2;
+  background: white;
+  box-shadow: inset 0 0 0 1.5px #dc8544;
 }
 .roster-table i.unmet {
   width: 33px;
@@ -124,10 +190,6 @@
 .roster-table .total {
   min-width: 78px;
   font-weight: 600;
-}
-.roster-table tfoot td,
-.roster-table tr > .total {
-  border-bottom-color: #eef1f6;
 }
 .roster-table tfoot td,
 .roster-table tfoot tr > :first-child {

@@ -11,7 +11,7 @@ import {
   staffKey,
   preview,
   scenarios,
-  demoMonth,
+  homeMonth,
   resetDemo,
 } from "./store";
 import { Accounts, Login, Connect } from "./accounts";
@@ -99,13 +99,19 @@ function App() {
     });
     return () => data.subscription.unsubscribe();
   }, []);
-  const [m, month] = useState(
-    local ? demoMonth : shift(today().slice(0, 7), 1),
-  );
+  const [m, month] = useState(homeMonth);
   const [v, refresh] = useState(0);
   const [state, set] = useState<State | null>(null),
     [error, err] = useState("");
-  const [selected, go] = useState(4);
+  const [selected, select] = useState(4);
+  const go = (i: number) => {
+    // 홈은 항상 이번에 편성할 달만 보여 준다.
+    if (i === 4 && m !== homeMonth()) {
+      set(null);
+      month(homeMonth());
+    }
+    select(i);
+  };
   const [busy, wait] = useState(false);
   const [date, setDate] = useState(today);
   useEffect(() => {
@@ -292,27 +298,31 @@ function App() {
             )}
           </div>
           <div className="flex month">
-            <button
-              disabled={busy}
-              aria-label="이전 달"
-              onClick={() => {
-                set(null);
-                month(shift(m, -1));
-              }}
-            >
-              <ChevronLeft />
-            </button>
+            {page !== 4 && (
+              <button
+                disabled={busy}
+                aria-label="이전 달"
+                onClick={() => {
+                  set(null);
+                  month(shift(m, -1));
+                }}
+              >
+                <ChevronLeft />
+              </button>
+            )}
             <b>{nameMonth(m)}</b>
-            <button
-              disabled={busy}
-              aria-label="다음 달"
-              onClick={() => {
-                set(null);
-                month(shift(m, 1));
-              }}
-            >
-              <ChevronRight />
-            </button>
+            {page !== 4 && (
+              <button
+                disabled={busy}
+                aria-label="다음 달"
+                onClick={() => {
+                  set(null);
+                  month(shift(m, 1));
+                }}
+              >
+                <ChevronRight />
+              </button>
+            )}
             <button disabled={busy} title="새로고침" onClick={reload}>
               <RefreshCw />
             </button>
@@ -399,7 +409,7 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
   const commit = async (action: Action, payload: unknown = {}) => {
     await save(x, me, action, payload);
     if (action === "draft") go(0);
-    if (action === "request" && !admin) go(4);
+    if (action === "request" && !admin) go(m === homeMonth() ? 4 : 5);
     refresh();
   };
   const [checked, setChecked] = useState<{

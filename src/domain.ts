@@ -21,6 +21,8 @@ export type Plan = {
   overrides: Record<number, number>;
   mandatory: number[];
   requests: Record<string, RequestData>;
+  // 직원에게는 최소 인원 대신 계산된 날짜만 온다.
+  crowded?: number[];
   off: Off;
   start: string;
   end: string;
@@ -155,6 +157,11 @@ export function requestProgress(x: Plan) {
     days: rows.filter((r) => r.count > 0),
   };
 }
+export const crowdedDays = (x: Plan) =>
+  x.crowded ??
+  requestProgress(x)
+    .days.filter((r) => r.excess)
+    .map((r) => r.day);
 export function conflicts(x: Plan) {
   return days(x.month).filter((d) => {
     let on = x.staff.filter((e) => !x.requests[e.id]?.dates.includes(d));

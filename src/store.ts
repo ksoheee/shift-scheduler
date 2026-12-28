@@ -1,6 +1,14 @@
 import { crowded, example, past } from "./example";
 import { createClient } from "@supabase/supabase-js";
-import { initial, sample, issues, type Plan, type Person } from "./domain";
+import {
+  crowdedDays,
+  initial,
+  sample,
+  shift,
+  issues,
+  type Plan,
+  type Person,
+} from "./domain";
 const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export const invite = location.hash.startsWith("#staff=")
@@ -48,6 +56,8 @@ export const demoMonth =
   !preview || ["closed", "draft", "published"].includes(preview)
     ? "2026-12"
     : "2027-01";
+export const homeMonth = () =>
+  local ? demoMonth : shift(today().slice(0, 7), 1);
 const prefix = tour ? "haru.tour." + preview + "." : "haru.v1.";
 const storage = (m: string) => prefix + m;
 const teamKey = tour ? prefix + "team" : "haru.team";
@@ -129,7 +139,10 @@ export async function load(m: string, who: string): Promise<State> {
   if (who !== "admin") {
     if (!plan.staff.some((e) => e.id === who) || plan.phase === "setup")
       return { me: who, admin: false, team: [], plan: null };
-    if (plan.phase !== "published") plan.off = {};
+    if (plan.phase !== "published") {
+      plan.off = {};
+      plan.crowded = crowdedDays(plan);
+    }
     for (const id in plan.requests)
       if (id !== who)
         plan.requests[id] = {

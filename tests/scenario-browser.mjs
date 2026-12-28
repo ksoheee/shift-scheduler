@@ -72,6 +72,7 @@ async function check(width) {
         );
       assert.equal(a, b);
     }
+    assert.equal(await p.getByLabel("이전 달").count(), 0);
     await settled("home-" + scenario);
     await click("근무표");
     if (roster) await see(roster);
@@ -88,10 +89,10 @@ async function check(width) {
       await see("월 휴무 4회");
       await settled("staff");
       await click("강민서 수정");
-      await p.getByLabel("월 휴무").fill("5");
+      await p.locator("dialog[open]").getByLabel("월 휴무 횟수").fill("5");
       await p.waitForFunction(
         () =>
-          getComputedStyle(document.querySelector(".staffrow .primary"))
+          getComputedStyle(document.querySelector("dialog[open] .primary"))
             .backgroundColor === "rgb(40, 93, 224)",
       );
       await settled("staff-edit");
@@ -133,7 +134,8 @@ async function check(width) {
   await click("월 전체");
   assert.equal(await p.locator(".roster-table thead th").count(), 33);
   assert.equal(await p.locator(".roster-table .violation").count(), 0);
-  assert.equal(await p.locator(".roster-table .unmet").count(), 6);
+  assert.equal(await p.locator(".roster-table .unmet").count(), 2);
+  assert.equal(await p.locator(".roster-table .hot").count(), 0);
   await settled("table");
   await click("주 단위");
   assert.equal(await p.locator(".roster-table thead th").count(), 8);
@@ -166,13 +168,41 @@ async function check(width) {
   await click("근무표");
   await click("표");
   await click("월 전체");
-  await p.locator(".roster-table .rest").first().click();
+  // 확정 전에는 몰린 날짜가 표와 목록, 날짜 창에 보인다.
+  assert.equal(await p.locator(".roster-table thead .hot").count(), 2);
+  await settled("draft-table");
+  await p.locator(".panel .item", { hasText: "19일 (토)" }).first().click();
+  await p
+    .locator("dialog[open]")
+    .getByText(/4명 신청, 휴무 가능 3명/)
+    .waitFor();
+  await settled("draft-day");
   await p.locator("dialog[open] .item button.active").first().click();
   await p.keyboard.press("Escape");
   await see("초안 저장");
   assert.equal(await p.getByText("확정 및 공개").count(), 0);
   await click("처음부터");
   await see("공개 전 근무표를 검토하세요");
+  // 직원 캘린더에도 몰린 날짜가 보이고 최소 인원은 보이지 않는다.
+  await p.getByLabel("체험할 상황").selectOption("crowded");
+  await see("휴무 신청을 받고 있어요");
+  await p.getByLabel("체험 계정").selectOption("H");
+  await click("캘린더");
+  await p.locator(".cell.hot").first().waitFor();
+  assert.equal(await p.locator(".cell.hot").count(), 3);
+  await settled("staff-crowded");
+  await p.locator(".cell.hot").first().click();
+  await p
+    .locator("dialog[open]")
+    .getByText(/몰린 날짜예요/)
+    .waitFor();
+  assert.equal(await p.getByText(/휴무 가능/).count(), 0);
+  await p.keyboard.press("Escape");
+  // 다른 달을 보다가 홈으로 오면 이번에 편성할 달로 돌아온다.
+  await click("이전 달");
+  await click("홈");
+  await p.getByText("2027년 1월", { exact: true }).waitFor();
+  await p.getByLabel("체험 계정").selectOption("admin");
   if (width === 1360) {
     // 몰린 신청도 편성할 수 있고, 반영하지 못한 신청을 따로 보여 준다.
     await p.getByLabel("체험할 상황").selectOption("crowded");
@@ -181,7 +211,7 @@ async function check(width) {
     await click("신청 마감");
     await click("자동 편성");
     await p.getByText("필수 근무 조건 충족").waitFor({ timeout: 40000 });
-    assert(+(await p.locator(".panel em").innerText()) > 0);
+    assert(+(await p.locator(".panel em").last().innerText()) > 0);
   }
   await context.close();
   console.log(width, "OK");

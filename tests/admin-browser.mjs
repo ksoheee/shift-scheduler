@@ -63,8 +63,8 @@ try {
     await click("수정하기");
     assert(await p.getByLabel("신청 시작일").isEnabled());
     await click("홈");
+    await click("운영 설정");
     await click("다음 달");
-    await click("근무 조건 설정");
     await p.getByText("인원 조건을 충족해요").waitFor();
     await fits();
     await capture("conditions");
