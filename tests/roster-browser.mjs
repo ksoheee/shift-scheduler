@@ -122,14 +122,17 @@ try {
           .click();
         await rows.first().locator("input").fill("6");
         await click("저장");
+        await click("직원 등록");
         await page.getByPlaceholder("이름", { exact: true }).fill("가상 직원");
-        await click("등록");
-        // 링크 창 없이 다음 직원을 바로 입력할 수 있다.
+        await click("등록하기");
+        // 창에 완료가 보이고, 다음 직원을 이어서 입력할 수 있다.
         await page.getByText("가상 직원님을 등록했습니다.").waitFor();
-        assert.equal(await page.locator("dialog[open]").count(), 0);
+        await click("한 명 더 등록");
         await page.waitForFunction(
           () => document.activeElement?.getAttribute("name") === "name",
         );
+        await click("취소");
+        assert.equal(await page.locator("dialog[open]").count(), 0);
         assert.equal(await rows.count(), 2);
         await click("링크와 QR");
         await click("가상 직원 링크와 QR 발급");

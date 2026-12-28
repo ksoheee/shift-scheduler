@@ -835,6 +835,6 @@ dialog::backdrop {
 .authFields label div{display:flex;align-items:center;gap:8px;margin-top:6px;border:1px solid #dce3ed;border-radius:10px;padding:4px 12px;color:#7786a0}
 .authFields label div:focus-within{border-color:#285de0;box-shadow:0 0 0 3px #eaf1ff}
 .authFields input{border:0;outline:none;padding:10px 0;flex:1;font-weight:400;color:#19263d;font-size:15px}
-.authFields button.primary{padding:14px;font-size:15px}.login{width:min(414px,96%)}.login h2{font-size:24px}.login .split button{font-size:13px;padding:6px 0;color:#385899}.accounts{border-bottom:1px solid #e3e9f2;margin-bottom:26px;padding-bottom:20px}.accounts .fields{align-items:end}.accounts .staffrow span{overflow-wrap:anywhere}.accounts .staffrow button{margin-left:auto}
+.authFields button.primary{padding:14px;font-size:15px}.login{width:min(414px,96%)}.login h2{font-size:24px}.login .split button{font-size:13px;padding:6px 0;color:#385899}
 .issued{display:grid;gap:12px;justify-items:start;grid-template-columns:minmax(0,1fr)}
 .issued .split{width:100%}.issued input{width:100%;min-width:0}.issued img{max-width:100%}.issued [role=alert]{color:#9b4015}.linkRow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #edf0f4}.linkRow small{margin-right:auto}

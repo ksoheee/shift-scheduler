@@ -53,6 +53,12 @@ async function check(width) {
   await click("운영 설정");
   assert.equal(await min.inputValue(), "2");
 
+  // 로고를 누르면 홈으로 가고, 고치던 조건은 남는다.
+  await click("하루표 홈으로");
+  await title("홈");
+  await click("운영 설정");
+  assert.equal(await min.inputValue(), "2");
+
   // 다른 달로 가면 사라지므로 먼저 묻고, 취소하면 그대로 남는다.
   accept = false;
   asked.length = 0;

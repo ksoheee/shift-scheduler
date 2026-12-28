@@ -2,7 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-test("처음 만든 관리자는 운영자가 되고 관리자를 초대한다", async () => {
+test("처음 만든 관리자는 운영자가 되고, 관리자는 가입 링크로 늘린다", async () => {
   const db = new PGlite();
   try {
     await db.exec(
@@ -20,7 +20,7 @@ test("처음 만든 관리자는 운영자가 되고 관리자를 초대한다",
       `insert into auth.users values('${id(1)}','op@example.org',now(),'2026-01-01'),('${id(2)}','old@example.org',now(),'2026-02-01'),('${id(3)}','new@example.org',null,'2026-03-01'),('${id(4)}','other@example.org',now(),'2026-03-02');
        insert into team(id,name,role,quota,admin) values('${id(2)}','기존 관리자','manager',4,true),('${id(1)}','운영','manager',4,true)`,
     );
-    await run("008.sql");
+    for (const file of files.filter((f) => f >= "008")) await run(file);
 
     const read = () => q("select calendar_read('2027-01') v");
     await as(1);
@@ -58,57 +58,70 @@ test("처음 만든 관리자는 운영자가 되고 관리자를 초대한다",
     assert.equal(seen.operator, false);
     assert.equal(seen.plan.requests[staff].notes[3], "비밀");
 
-    // 초대는 운영자만 할 수 있다.
-    const invite = (mail, name = "점장", target = 4) =>
-      q("select invite_admin($1,$2,'manager',$3) v", mail, name, target);
-    const list = () => q("select admin_list() v");
-    const cancel = (mail) => q("select cancel_admin_invite($1) v", mail);
-    await assert.rejects(invite("new@example.org"), /운영자 전용/);
-    await assert.rejects(list(), /운영자 전용/);
-    await assert.rejects(cancel("new@example.org"), /운영자 전용/);
-    await as(1);
-    await invite(" New@Example.org ");
-    await assert.rejects(invite("new@example.org"), /이미 초대한/);
-    await assert.rejects(invite("old@example.org"), /이미 관리자/);
-    await assert.rejects(invite("wrong"), /확인하세요/);
-    await assert.rejects(invite("x@example.org", " "), /확인하세요/);
-    await assert.rejects(invite("x@example.org", "점장", 32), /확인하세요/);
-    await assert.rejects(invite("x@example.org", null), /확인하세요/);
-    assert.deepEqual(
-      (await list()).map((a) => [a.email, a.joined]),
-      [
-        ["new@example.org", false],
-        ["old@example.org", true],
-      ],
-    );
+    const status = () => q("select admin_status() v");
+    const make = () => q("select create_admin_link() v");
+    const cancel = () => q("select cancel_admin_links() v");
+    const use = (token, name = "점장") =>
+      q("select use_admin_link($1,$2) v", token, name);
 
-    // 메일 인증 전이거나 초대하지 않은 계정은 관리자가 되지 않는다.
-    const claim = () => q("select claim_membership() v");
+    // 관리자가 있으면 운영자는 링크를 만들 수 없다.
+    await as(1);
+    assert.equal((await status()).can, false);
+    await assert.rejects(make(), /관리자가 만들/);
+    await assert.rejects(cancel(), /관리자가 취소/);
+    await as(2);
+    const link = await make();
+    assert.match(link, /^[a-f0-9]{64}$/);
+    assert.deepEqual(await status(), {
+      can: true,
+      links: 1,
+      admins: [{ id: id(2), name: "기존 관리자", email: "old@example.org" }],
+    });
+    // 이미 관리자인 사람이 열어도 링크는 남는다.
+    await use(link);
+    assert.equal((await status()).links, 1);
+
+    // 메일을 인증한 사람만 한 번 쓸 수 있다.
     await as(3);
-    assert.equal(await claim(), false);
-    await as(4);
-    assert.equal(await claim(), false);
-    await assert.rejects(read(), /관리자 전용/);
+    await assert.rejects(use(link), /이메일 인증/);
     await db.exec(
       `reset role;update auth.users set email_confirmed_at=now() where id='${id(3)}'`,
     );
     await as(3);
-    assert.equal(await claim(), true);
+    await assert.rejects(read(), /관리자 전용/);
+    await assert.rejects(status(), /관리자 전용/);
+    await assert.rejects(make(), /관리자가 만들/);
+    await assert.rejects(use("wrong"), /만료된/);
+    await assert.rejects(use(null), /만료된/);
+    await assert.rejects(use(link, " "), /이름/);
+    await use(link, " 새 점장 ");
     const joined = await read();
     assert.equal(joined.operator, false);
-    assert(joined.team.some((p) => p.id === id(3)));
+    assert.equal(joined.team.find((p) => p.id === id(3)).name, "새 점장");
     assert(!joined.team.some((p) => p.id === id(1)));
-
-    // 취소한 초대로는 가입할 수 없다.
-    await as(1);
-    await invite("other@example.org");
-    await cancel("other@example.org");
-    await assert.rejects(cancel("new@example.org"), /이미 가입했거나/);
     await as(4);
-    assert.equal(await claim(), false);
+    await assert.rejects(use(link), /만료된/);
+
+    // 새 관리자도 링크를 만든다. 취소하거나 기한이 지난 링크는 쓸 수 없다.
+    await as(3);
+    const cancelled = await make();
+    await cancel();
+    const late = await make();
+    await db.exec("reset role;update admin_links set expires_at=now()");
+    await as(4);
+    await assert.rejects(use(cancelled), /만료된/);
+    await assert.rejects(use(late), /만료된/);
+
+    // 이메일 사전 등록으로는 더 이상 관리자가 되지 않는다.
+    await db.exec(
+      "reset role;insert into enrollments values('other@example.org','점장','manager',4,true)",
+    );
+    await as(4);
+    assert.equal(await q("select claim_membership() v"), false);
+    await assert.rejects(q("select * from admin_links"), /permission denied/);
     await as(4, "anon");
-    await assert.rejects(invite("a@b.co"), /permission denied/);
-    await assert.rejects(list(), /permission denied/);
+    for (const call of [status, make, cancel, () => use("x")])
+      await assert.rejects(call(), /permission denied/);
   } finally {
     await db.close();
   }
@@ -127,6 +140,9 @@ test("새 DB에서는 처음 가입한 관리자가 운영자다", async () => {
     const { v } = (await db.query("select calendar_read('2027-01') v")).rows[0];
     assert.equal(v.operator, true);
     assert.deepEqual(v.team, []);
+    // 관리자가 아직 없으면 운영자가 첫 링크를 만든다.
+    const made = await db.query("select create_admin_link() v");
+    assert.match(made.rows[0].v, /^[a-f0-9]{64}$/);
   } finally {
     await db.close();
   }

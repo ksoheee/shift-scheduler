@@ -332,7 +332,14 @@ function App() {
     <>
       <header>
         <div className="bar">
-          <Brand />
+          <button
+            className="home-logo"
+            aria-label="하루표 홈으로"
+            disabled={busy}
+            onClick={() => go(4)}
+          >
+            <Brand />
+          </button>
           {nav}
           <div className="identity">
             {local ? (
@@ -791,7 +798,7 @@ function Workspace({
             [
               ["staff", "직원 명단"],
               ["links", "링크와 QR"],
-              ...(operator ? [["admins", "관리자"] as const] : []),
+              ["admins", "관리자"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -861,12 +868,14 @@ function Workspace({
         />
       ) : page === 2 && admin && db && sub === "links" ? (
         <StaffLinks onChange={roster} />
-      ) : page === 2 && operator && sub === "admins" ? (
-        <Admins />
+      ) : page === 2 && admin && db && sub === "admins" ? (
+        <Admins me={me} />
       ) : page === 2 && admin ? (
         <div className="card config">
-          {db && <StaffForm setup={setup} onAdd={(e) => roster(e, "add")} />}
-          <h2>이 달 참여 직원 {staff.length}명</h2>
+          <div className="split">
+            <h2>이 달 참여 직원 {staff.length}명</h2>
+            {db && <StaffForm setup={setup} onAdd={(e) => roster(e, "add")} />}
+          </div>
           <p>
             {setup
               ? "변경한 내용은 운영 설정에서 근무 조건 설정을 완료할 때 함께 저장됩니다."
