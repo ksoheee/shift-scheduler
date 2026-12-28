@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Bell, TriangleAlert, X } from "lucide-react";
+import { TriangleAlert, X } from "lucide-react";
 import {
   days,
   dow,
@@ -23,23 +23,19 @@ type Props = {
   plan: Plan;
   progress: ReturnType<typeof requestProgress>;
   actions: ReactNode;
+  noReason: string;
 };
-export function RequestStatus({ plan: x, progress, actions }: Props) {
+export function RequestStatus({ plan: x, progress, actions, noReason }: Props) {
   const [day, select] = useState<number | null>(null);
   const [who, person] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const { missing, submitted, days: rows } = progress;
   const crowded = rows.filter((r) => r.excess);
   const isCrowded = (d: number) => crowded.some((r) => r.day === d);
   const closed = x.phase !== "open";
-  const month = Number(x.month.slice(5));
-  const message =
-    month + "월 휴무 신청을 " + x.end + "까지 개인 링크에서 제출해 주세요.";
   function show(d: number | null) {
     select(d);
     person(null);
-    setFeedback("");
     dialog.current?.showModal();
   }
   function showPerson(id: string) {
@@ -77,15 +73,7 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
             ))}
           </div>
         </div>
-        <div className="intake-tools">
-          {!closed && !!missing.length && (
-            <button className="outline" onClick={() => show(null)}>
-              <Bell />
-              미신청자 알림
-            </button>
-          )}
-          {actions}
-        </div>
+        <div className="intake-tools">{actions}</div>
       </section>
       {!!crowded.length && (
         <section className="card panel intake-warning">
@@ -185,7 +173,12 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
                   style={{ gridColumn: dow(x.month, d) }}
                   className={row?.excess ? "intake-hot" : ""}
                   aria-label={
-                    month + "월 " + d + "일 신청 " + (row?.count ?? 0) + "명"
+                    Number(x.month.slice(5)) +
+                    "월 " +
+                    d +
+                    "일 신청 " +
+                    (row?.count ?? 0) +
+                    "명"
                   }
                   onClick={() => show(d)}
                 >
@@ -210,9 +203,7 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
           <h2>
             {chosen
               ? chosen.name + "님의 휴무 신청"
-              : day
-                ? dateLabel(x.month, day) + " 신청자"
-                : "미신청자 알림"}
+              : day && dateLabel(x.month, day) + " 신청자"}
           </h2>
           <button aria-label="닫기" onClick={() => dialog.current?.close()}>
             <X />
@@ -223,7 +214,7 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
             {x.requests[chosen.id].dates.map((d) => (
               <li key={d}>
                 <b>{dateLabel(x.month, d)}</b>
-                <span>{x.requests[chosen.id].notes[d] || "사유 없음"}</span>
+                <span>{x.requests[chosen.id].notes[d] || noReason}</span>
                 {isCrowded(d) && <em>신청 몰림</em>}
               </li>
             ))}
@@ -247,34 +238,14 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
                     <b>
                       {p.name} ({roleNames[p.role]})
                     </b>{" "}
-                    {x.requests[p.id].notes[day] || "사유 없음"}
+                    {x.requests[p.id].notes[day] || noReason}
                   </p>
                 ))
             ) : (
               <p>이날은 신청이 없습니다.</p>
             )}
           </>
-        ) : (
-          <>
-            <p>{missing.map((p) => p.name).join(", ")}</p>
-            <p>{message}</p>
-            <p>자동 발송되지 않습니다. 안내문을 복사해 전달해 주세요.</p>
-            <button
-              className="primary"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(message);
-                  setFeedback("복사했습니다.");
-                } catch {
-                  setFeedback("안내문을 직접 선택해 복사해 주세요.");
-                }
-              }}
-            >
-              안내문 복사
-            </button>
-            <p role="status">{feedback}</p>
-          </>
-        )}
+        ) : null}
       </dialog>
     </div>
   );

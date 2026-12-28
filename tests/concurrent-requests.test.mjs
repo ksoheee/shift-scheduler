@@ -6,7 +6,7 @@ test("같은 버전을 보고 있던 직원들의 신청", async () => {
   const db = new PGlite();
   try {
     await db.exec(
-      "create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);create function auth.uid() returns uuid language sql as $$select current_setting('app.me')::uuid$$",
+      "create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,created_at timestamptz default now());create function auth.uid() returns uuid language sql as $$select current_setting('app.me')::uuid$$",
     );
     for (const file of readdirSync("supabase").sort())
       await db.exec(readFileSync("supabase/" + file, "utf8"));

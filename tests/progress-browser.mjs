@@ -60,9 +60,7 @@ try {
     await click("12월 3일 신청 0명");
     await p.getByText("이날은 신청이 없습니다.").waitFor();
     await p.keyboard.press("Escape");
-    await click("미신청자 알림");
-    await p.locator("dialog[open]").waitFor();
-    await p.keyboard.press("Escape");
+    assert.equal(await p.getByText("미신청자 알림").count(), 0);
     p.on("dialog", (d) => d.accept());
     await click("신청 마감");
     await p.getByText("신청 마감, 직원이 낸 원본").waitFor();
