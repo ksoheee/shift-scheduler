@@ -11,6 +11,8 @@ type Props = {
   me: string;
   today: string;
   editing?: boolean;
+  step?: number;
+  go: (n: number) => void;
   r: RequestData;
   set: (r: RequestData) => void;
   submit: (r: RequestData) => void;
@@ -20,12 +22,14 @@ export function RequestFlow({
   me,
   today,
   editing = false,
+  step: chosen,
+  go,
   r,
   set,
   submit,
 }: Props) {
   const sent = x.requests[me];
-  const [step, go] = useState(sent && !editing ? 0 : 1);
+  const step = chosen ?? (sent && !editing ? 0 : 1);
   const [notice, say] = useState("");
   const person = x.staff.find((e) => e.id === me);
   const month = Number(x.month.slice(5));
@@ -220,7 +224,7 @@ export function RequestFlow({
               </label>
             ))}
           <div className="flow-buttons">
-            <button className="outline" onClick={() => go(1)}>
+            <button className="outline" onClick={() => history.back()}>
               이전
             </button>
             <button className="primary" onClick={() => go(3)}>
@@ -234,7 +238,7 @@ export function RequestFlow({
           <h2>신청 내용을 확인해 주세요</h2>
           {review(r)}
           <div className="flow-buttons">
-            <button className="outline" onClick={() => go(2)}>
+            <button className="outline" onClick={() => history.back()}>
               이전
             </button>
             <button className="primary" onClick={() => submit(r)}>

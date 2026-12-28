@@ -11,17 +11,17 @@ test("선호만 제출한 직원과 미신청자를 구분하고 미참여자는
   assert.deepEqual(result.missing, [x.staff[7]]);
   assert.deepEqual(
     result.days.find((d) => d.day === 25),
-    { day: 25, count: 4, capacity: 3, excess: 1, manager: false },
+    { day: 25, count: 4, capacity: 3, excess: 1 },
   );
 });
-test("매니저 동시 신청과 전원 출근일 초과를 중복 합산하지 않는다", () => {
+test("매니저가 모두 신청해도 인원이 남으면 초과가 아니다", () => {
   const x = sample();
   x.requests.A.dates = [1, 31];
   x.requests.B.dates = [1, 31];
   const rows = requestProgress(x).days;
   assert.deepEqual(
     rows.find((d) => d.day === 1),
-    { day: 1, count: 2, capacity: 3, excess: 1, manager: true },
+    { day: 1, count: 2, capacity: 3, excess: 0 },
   );
   assert.equal(rows.find((d) => d.day === 31).excess, 2);
 });

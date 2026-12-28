@@ -22,7 +22,7 @@ export const example = {
   },
 };
 
-// 1월 1, 2, 16일에 신청이 몰리고 1일과 16일은 매니저가 모두 쉬려는 경우
+// 1월 1, 2, 16일에 신청이 몰린 경우
 export const crowded = {
   A: { dates: [1, 16], pref: [6, 7], notes: { 1: "가족 여행" } },
   B: { dates: [1, 16], pref: [6, 7], notes: { 16: "결혼식" } },

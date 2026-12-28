@@ -14,7 +14,7 @@ import {
   homeMonth,
   resetDemo,
 } from "./store";
-import { Accounts, Login, Connect } from "./accounts";
+import { StaffForm, StaffLinks, Login, Connect } from "./accounts";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -48,6 +48,7 @@ import {
   type Plan,
   type RequestData,
   type Person,
+  type RosterAction,
 } from "./domain";
 import {
   db,
@@ -92,6 +93,12 @@ function Brand() {
     </strong>
   );
 }
+// 뒤로가기로 돌아갈 수 있게 보던 화면을 브라우저 기록에 남긴다.
+// month가 비어 있으면 홈의 달, sub는 화면 안의 탭이나 신청 단계다.
+type View = { page: number; month: string; sub?: string };
+const start: View = { page: 4, month: "" };
+const saved = (state: unknown): View =>
+  typeof (state as View | null)?.page === "number" ? (state as View) : start;
 function App() {
   const [recovery, recover] = useState(false);
   const [who, user] = useState(local ? "admin" : session ? "staff" : "");
@@ -107,19 +114,23 @@ function App() {
     });
     return () => data.subscription.unsubscribe();
   }, []);
-  // 고른 달이 없으면 홈의 달을 보여 준다.
-  const [picked, month] = useState("");
+  const [view, show] = useState(() => saved(history.state));
+  const now = useRef(view);
+  const open = (next: Partial<View>, how: "push" | "replace" = "push") => {
+    now.current = { ...now.current, sub: undefined, ...next };
+    history[`${how}State`](now.current, "");
+    show(now.current);
+  };
+  const { page: selected, month: picked, sub } = view;
   const [home, setHome] = useState(homeMonth);
   const m = picked || home;
   const unsaved = useRef(false);
   const [v, refresh] = useState(0);
   const [state, set] = useState<State | null>(null),
     [error, err] = useState("");
-  const [selected, select] = useState(4);
   const reset = () => {
     set(null);
-    month("");
-    select(4);
+    open(start, "replace");
   };
   const leave = () =>
     !unsaved.current ||
@@ -127,13 +138,43 @@ function App() {
   const move = (n: number) => {
     if (!leave()) return;
     set(null);
-    month(shift(m, n));
+    open({ month: shift(m, n) });
   };
   const go = (i: number) => {
-    if (i !== 4 || !picked || (unsaved.current && m === home)) return select(i);
-    if (leave()) reset();
+    if (i !== 4 || !picked || (unsaved.current && m === home)) {
+      if (i !== selected) open({ page: i });
+    } else if (leave()) {
+      set(null);
+      open(start);
+    }
   };
   const [busy, wait] = useState(false);
+  useEffect(() => {
+    const back = (e: PopStateEvent) => {
+      const next = { ...saved(e.state) };
+      const same = (next.month || home) === m;
+      const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+      // 열린 창만 닫거나 이동을 취소할 때는 보던 화면을 기록에 되돌려 놓는다.
+      if (dialog || busy || (!same && !leave())) {
+        dialog?.close();
+        history.pushState(now.current, "");
+        return;
+      }
+      if (same) next.month = picked;
+      else set(null);
+      now.current = next;
+      show(next);
+    };
+    const exit = (e: BeforeUnloadEvent) => {
+      if (unsaved.current) e.preventDefault();
+    };
+    window.addEventListener("popstate", back);
+    window.addEventListener("beforeunload", exit);
+    return () => {
+      window.removeEventListener("popstate", back);
+      window.removeEventListener("beforeunload", exit);
+    };
+  });
   const [date, setDate] = useState(today);
   useEffect(() => {
     const tick = () => setDate(today());
@@ -182,7 +223,9 @@ function App() {
   const admin = state?.admin,
     team = state?.team || [];
   const page =
-    state && !admin && ![4, 0, 1, 5].includes(selected) ? 4 : selected;
+    state && !(admin ? [4, 0, 2, 3, 1] : [4, 0, 1, 5]).includes(selected)
+      ? 4
+      : selected;
   const menu = !admin && page === 1 ? 4 : page;
   const nav = (
     <div className="nav">
@@ -258,6 +301,7 @@ function App() {
                       return;
                     }
                     localStorage.removeItem(staffKey);
+                    history.replaceState(null, "");
                     location.reload();
                   }}
                 >
@@ -295,6 +339,7 @@ function App() {
                 if (!confirm("이 상황에서 바꾼 내용을 지우고 처음부터 할까요?"))
                   return;
                 resetDemo();
+                history.replaceState(null, "");
                 location.reload();
               }}
             >
@@ -372,13 +417,15 @@ function App() {
             m={m}
             page={page}
             go={go}
+            sub={sub}
+            open={(sub) => open({ sub })}
             home={home}
             touch={() => {
               unsaved.current = true;
             }}
             refresh={() => {
               // 공개한 뒤에도 보던 달에 머문다.
-              month(m);
+              open({ month: m }, "replace");
               reload();
             }}
             wait={wait}
@@ -395,6 +442,8 @@ type Props = {
   page: number;
   home: string;
   go: (i: number) => void;
+  sub?: string;
+  open: (sub: string) => void;
   touch: () => void;
   refresh: () => void;
   busy: boolean;
@@ -406,6 +455,8 @@ function Workspace({
   home,
   page,
   go,
+  sub,
+  open,
   touch,
   refresh,
   busy,
@@ -427,9 +478,8 @@ function Workspace({
     published = x.phase === "published",
     setup = x.phase === "setup",
     has = draft || published;
-  const [tab, choose] = useState<"roster" | "requests">(
-    has ? "roster" : "requests",
-  );
+  const tab = sub ?? (has ? "roster" : "requests");
+  const [revision, revise] = useState<Plan>();
   const { off, staff } = x;
   const errors = admin && has ? issues(x, off) : [];
   const patch = (delta: Partial<Plan>) => {
@@ -439,6 +489,16 @@ function Workspace({
   };
   const update = (e: Person, data: Partial<Person>) =>
     patch({ staff: staff.map((p) => (p.id === e.id ? { ...e, ...data } : p)) });
+  const roster = (person: Person, action: RosterAction) => {
+    if (action === "reissue") return;
+    setTeam((current) =>
+      action === "block"
+        ? current.filter((p) => p.id !== person.id)
+        : [...current.filter((p) => p.id !== person.id), person],
+    );
+    edit((plan) => changeRoster(plan, person, action));
+    say("");
+  };
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
     wait(true);
@@ -555,7 +615,26 @@ function Workspace({
               key={key}
               aria-pressed={tab === key}
               className={tab === key ? "chosen" : ""}
-              onClick={() => choose(key)}
+              onClick={() => tab !== key && open(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {admin && page === 2 && db && (
+        <div className="switch roster-tabs">
+          {(
+            [
+              ["staff", "직원 명단"],
+              ["links", "링크와 QR"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              aria-pressed={(sub ?? "staff") === key}
+              className={(sub ?? "staff") === key ? "chosen" : ""}
+              onClick={() => (sub ?? "staff") !== key && open(key)}
             >
               {label}
             </button>
@@ -571,6 +650,11 @@ function Workspace({
         <Conditions
           plan={x}
           patch={patch}
+          revision={revision}
+          revise={(next) => {
+            revise(next);
+            if (next && next !== x) touch();
+          }}
           result={checked}
           verify={(x) =>
             run(async () => {
@@ -593,23 +677,11 @@ function Workspace({
             })
           }
         />
+      ) : page === 2 && admin && db && sub === "links" ? (
+        <StaffLinks onChange={roster} />
       ) : page === 2 && admin ? (
         <div className="card config">
-          {db && (
-            <Accounts
-              setup={setup}
-              onChange={(person, action) => {
-                if (action === "reissue") return;
-                setTeam((current) =>
-                  action === "block"
-                    ? current.filter((p) => p.id !== person.id)
-                    : [...current.filter((p) => p.id !== person.id), person],
-                );
-                edit((plan) => changeRoster(plan, person, action));
-                say("");
-              }}
-            />
-          )}
+          {db && <StaffForm setup={setup} onAdd={(e) => roster(e, "add")} />}
           <h2>이 달 참여 직원 {staff.length}명</h2>
           <p>
             {setup
@@ -682,6 +754,8 @@ function Workspace({
           plan={x}
           me={me}
           today={today()}
+          step={sub === undefined ? undefined : Number(sub)}
+          go={(n) => open(String(n))}
           editing={!admin}
           r={r}
           set={(r) => {
@@ -706,7 +780,7 @@ function Workspace({
           </h2>
           <button
             className="primary"
-            onClick={() => (setup ? go(3) : choose("requests"))}
+            onClick={() => (setup ? go(3) : open("requests"))}
           >
             {setup ? "운영 설정으로" : "신청 현황 보기"}
           </button>

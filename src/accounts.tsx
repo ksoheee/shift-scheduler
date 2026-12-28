@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   CalendarCheck2,
   UserPlus,
@@ -7,6 +7,8 @@ import {
   Eye,
   EyeOff,
   ArrowLeft,
+  QrCode,
+  X,
 } from "lucide-react";
 import QRCode from "qrcode";
 import { db, invite, staffKey, session } from "./store";
@@ -321,114 +323,77 @@ export function Connect() {
   );
 }
 type Entry = Person & { status: string };
-export function Accounts({
+const failure = (e: { code?: string; message: string }) =>
+  e.code === "P0001"
+    ? e.message
+    : "처리하지 못했습니다. 직원 정보와 DB 설정을 확인하세요.";
+
+export function StaffForm({
   setup,
-  onChange,
+  onAdd,
 }: {
   setup: boolean;
-  onChange: (person: Person, action: RosterAction) => void;
+  onAdd: (person: Person) => void;
 }) {
-  const [items, list] = useState<Entry[]>([]),
-    [job, choose] = useState<Person["role"]>("staff"),
+  const [job, choose] = useState<Person["role"]>("staff"),
     [pending, wait] = useState(false),
-    [note, msg] = useState(""),
-    [issued, show] = useState<{ name: string; url: string; qr: string }>();
-  async function read() {
-    const r = await db!.rpc("staff_status");
-    if (r.error)
-      msg(
-        "직원 목록을 불러오지 못했습니다. 직원 링크 SQL 적용 여부를 확인하세요.",
-      );
-    else list(r.data);
-  }
+    [note, msg] = useState("");
+  const first = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    void read();
-  }, []);
-  async function change(item?: Entry, form?: HTMLFormElement, block = false) {
+    // 이어서 다음 직원을 입력할 수 있게 한다.
+    if (note && !pending) first.current?.focus();
+  }, [note, pending]);
+  async function add(form: HTMLFormElement) {
     if (pending) return;
-    if (
-      item &&
-      !confirm(
-        item.name +
-          "님의 " +
-          (block ? "접속을 차단할까요?" : "링크를 새로 발급할까요?") +
-          " 기존 링크와 기기 연결이 해제됩니다.",
-      )
-    )
-      return;
+    const fields = new FormData(form);
+    const person = {
+      name: String(fields.get("name")).trim(),
+      role: job,
+      quota: Number(fields.get("quota")),
+    };
     wait(true);
     msg("");
-    show(undefined);
     try {
-      const fields = form && new FormData(form),
-        name = item?.name || String(fields?.get("name")).trim();
-      const r = block
-        ? await db!.rpc("disable_staff", { employee: item!.id })
-        : await db!.rpc("issue_staff_link", {
-            employee: item?.id ?? null,
-            employee_name: name,
-            job,
-            target: Number(fields?.get("quota") ?? 0),
-          });
-      if (r.error) {
-        msg(
-          r.error.code === "P0001"
-            ? r.error.message
-            : "처리하지 못했습니다. 직원 정보와 DB 설정을 확인하세요.",
-        );
-        return;
-      }
-      const person: Person = item
-        ? { id: item.id, name, role: item.role, quota: item.quota }
-        : {
-            id: r.data.id,
-            name,
-            role: job,
-            quota: Number(fields?.get("quota")),
-          };
-      const action = block
-        ? "block"
-        : !item || item.status === "차단"
-          ? "add"
-          : "reissue";
-      onChange(person, action);
-      if (!block) {
-        const url = location.origin + "/#staff=" + r.data.token;
-        show({
-          name,
-          url,
-          qr: await QRCode.toDataURL(url, { width: 300, margin: 4 }),
-        });
-        if (form) {
-          form.reset();
-          choose("staff");
-        }
-      } else msg("접속을 차단했습니다.");
-      await read();
+      const r = await db!.rpc("add_staff", {
+        employee_name: person.name,
+        job,
+        target: person.quota,
+      });
+      if (r.error) return msg(failure(r.error));
+      onAdd({ ...person, id: r.data });
+      form.reset();
+      choose("staff");
+      msg(person.name + "님을 등록했습니다.");
     } catch {
-      msg("목록을 새로 확인한 뒤 필요하면 재발급하세요.");
+      msg("등록 결과를 확인하지 못했습니다. 새로고침해 명단을 확인하세요.");
     } finally {
       wait(false);
     }
   }
   return (
     <section className="accounts">
-      <h2>직원 전용 링크</h2>
+      <h2>직원 등록</h2>
       <p>
         {setup
-          ? "등록하거나 차단을 해제하면 이번 달에 바로 참여합니다. 차단하면 참여 명단에서 제외됩니다."
-          : "접수가 시작된 달의 참여 명단은 직원 등록이나 차단으로 바뀌지 않습니다."}
+          ? "등록하면 이번 달 근무에 바로 참여합니다. 링크와 QR은 모두 등록한 뒤에 발급해도 됩니다."
+          : "신청을 받기 시작한 달의 참여 직원은 바뀌지 않습니다. 새 직원은 다음 달부터 참여할 수 있습니다."}
       </p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void change(undefined, e.currentTarget);
+          void add(e.currentTarget);
         }}
       >
-        <fieldset className="fields" disabled={pending || !!issued}>
+        <fieldset className="fields" disabled={pending}>
           <label>
             이름
-            <input required name="name" maxLength={50} placeholder="이름" />
+            <input
+              ref={first}
+              required
+              name="name"
+              maxLength={50}
+              placeholder="이름"
+            />
           </label>
           <label>
             직책
@@ -457,85 +422,182 @@ export function Accounts({
           </label>
           <button className="primary">
             <UserPlus />
-            등록 및 발급
+            등록
           </button>
         </fieldset>
       </form>
-      {issued && (
-        <div className="issued">
-          <b>{issued.name}님의 일회용 링크 (24시간 유효)</b>
-          <p>본인에게만 전달하세요. 이 화면을 닫으면 다시 볼 수 없습니다.</p>
-          {location.protocol !== "https:" && (
-            <p role="alert">
-              로컬 테스트용입니다. 다른 기기에서 사용하려면 HTTPS 배포 후 다시
-              발급하세요.
-            </p>
-          )}
-          <img width="210" src={issued.qr} alt="직원 전용 연결 QR 코드" />
-          <input
-            aria-label="직원 전용 링크"
-            readOnly
-            value={issued.url}
-            onFocus={(e) => e.target.select()}
-          />
-          <div className="fields">
-            <button
-              className="primary"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(issued.url);
-                  msg("링크를 복사했습니다.");
-                } catch {
-                  msg("링크 입력란에서 직접 복사하세요.");
-                }
-              }}
-            >
-              링크 복사
-            </button>
-            <a download="haru-qr.png" href={issued.qr}>
-              QR 저장
-            </a>
-            <button
-              className="outline"
-              onClick={() => {
-                show(undefined);
-                msg("");
-              }}
-            >
-              닫기
-            </button>
-          </div>
-        </div>
-      )}
       {note && (
         <p className="note" role="status">
           {note}
         </p>
       )}
-      <h3>직원 연결 {items.length}명</h3>
-      {items.map((i) => (
-        <div className="linkRow" key={i.id}>
-          <b>{i.name}</b>
-          <small>
-            {roleNames[i.role]}, {i.quota}일, {i.status}
-          </small>
-          <button
-            className="outline"
-            disabled={pending || !!issued}
-            onClick={() => change(i)}
-          >
-            {i.status === "차단" ? "차단 해제 및 발급" : "재발급"}
-          </button>
-          {i.status !== "차단" && (
+    </section>
+  );
+}
+
+export function StaffLinks({
+  onChange,
+}: {
+  onChange: (person: Person, action: RosterAction) => void;
+}) {
+  const [items, list] = useState<Entry[]>(),
+    [pending, wait] = useState(false),
+    [note, msg] = useState(""),
+    [copied, copy] = useState(""),
+    [issued, show] = useState<{ name: string; url: string; qr: string }>();
+  const dialog = useRef<HTMLDialogElement>(null);
+  async function read() {
+    const r = await db!.rpc("staff_status");
+    if (r.error) msg("직원 목록을 불러오지 못했습니다. 새로고침하세요.");
+    else list(r.data);
+  }
+  useEffect(() => {
+    void read();
+  }, []);
+  useEffect(() => {
+    if (issued) dialog.current?.showModal();
+  }, [issued]);
+  async function change(item: Entry, block = false) {
+    if (pending) return;
+    if (
+      (block || ["연결됨", "접속 대기"].includes(item.status)) &&
+      !confirm(
+        item.name +
+          "님의 " +
+          (block ? "접속을 차단할까요?" : "링크를 새로 발급할까요?") +
+          " 기존 링크와 기기 연결이 해제됩니다.",
+      )
+    )
+      return;
+    wait(true);
+    msg("");
+    copy("");
+    try {
+      const r = block
+        ? await db!.rpc("disable_staff", { employee: item.id })
+        : await db!.rpc("issue_staff_link", {
+            employee: item.id,
+            employee_name: item.name,
+            job: item.role,
+            target: item.quota,
+          });
+      if (r.error) return msg(failure(r.error));
+      const { status, ...person } = item;
+      onChange(person, block ? "block" : status === "차단" ? "add" : "reissue");
+      if (block) msg("접속을 차단했습니다.");
+      else {
+        const url = location.origin + "/#staff=" + r.data.token;
+        show({
+          name: item.name,
+          url,
+          qr: await QRCode.toDataURL(url, { width: 300, margin: 4 }),
+        });
+      }
+      await read();
+    } catch {
+      msg("목록을 새로 확인한 뒤 필요하면 재발급하세요.");
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="card config">
+      <h2>링크와 QR 발급</h2>
+      <p>
+        직원마다 하나씩 발급해 본인에게만 전달하세요. 링크는 24시간 안에 한 번만
+        쓸 수 있습니다.
+      </p>
+      {note && (
+        <p className="note" role="status">
+          {note}
+        </p>
+      )}
+      {!items ? (
+        !note && <p>불러오는 중…</p>
+      ) : !items.length ? (
+        <p>등록된 직원이 없습니다. 직원 명단에서 먼저 등록하세요.</p>
+      ) : (
+        items.map((i) => (
+          <div className="linkRow" key={i.id}>
+            <b>{i.name}</b>
+            <small>
+              {roleNames[i.role]}, {i.status}
+            </small>
             <button
-              disabled={pending || !!issued}
-              onClick={() => change(i, undefined, true)}
+              className={i.status === "미연결" ? "primary" : "outline"}
+              aria-label={i.name + " 링크와 QR 발급"}
+              disabled={pending}
+              onClick={() => change(i)}
             >
-              차단
+              <QrCode />
+              {i.status === "차단"
+                ? "차단 해제 및 발급"
+                : i.status === "미연결"
+                  ? "링크와 QR 발급"
+                  : "재발급"}
             </button>
-          )}
-        </div>
-      ))}
+            {i.status !== "차단" && (
+              <button
+                aria-label={i.name + " 차단"}
+                disabled={pending}
+                onClick={() => change(i, true)}
+              >
+                차단
+              </button>
+            )}
+          </div>
+        ))
+      )}
+      <dialog
+        ref={dialog}
+        className="link-dialog"
+        aria-label="직원 전용 링크와 QR"
+        onClose={() => show(undefined)}
+      >
+        {issued && (
+          <div className="issued">
+            <div className="split">
+              <h2>{issued.name}님 링크</h2>
+              <button aria-label="닫기" onClick={() => dialog.current?.close()}>
+                <X />
+              </button>
+            </div>
+            <p>본인에게만 전달하세요. 이 창을 닫으면 다시 볼 수 없습니다.</p>
+            {location.protocol !== "https:" && (
+              <p role="alert">
+                로컬 테스트용입니다. 다른 기기에서 사용하려면 배포 주소에서 다시
+                발급하세요.
+              </p>
+            )}
+            <img width="210" src={issued.qr} alt="직원 전용 연결 QR 코드" />
+            <input
+              aria-label="직원 전용 링크"
+              readOnly
+              value={issued.url}
+              onFocus={(e) => e.target.select()}
+            />
+            {copied && <p role="status">{copied}</p>}
+            <div className="fields">
+              <button
+                className="primary"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(issued.url);
+                    copy("링크를 복사했습니다.");
+                  } catch {
+                    copy("링크 입력란에서 직접 복사하세요.");
+                  }
+                }}
+              >
+                링크 복사
+              </button>
+              <a download="haru-qr.png" href={issued.qr}>
+                QR 저장
+              </a>
+            </div>
+          </div>
+        )}
+      </dialog>
     </section>
   );
 }
