@@ -16,7 +16,7 @@ import { roleNames, type Person, type RosterAction } from "./domain";
 type View = "login" | "register" | "forgot" | "reset";
 const headings = {
   login: "관리자 로그인",
-  register: "최초 관리자 가입",
+  register: "관리자 가입",
   forgot: "비밀번호 찾기",
   reset: "새 비밀번호 설정",
 };
@@ -24,6 +24,8 @@ const errorText = (code?: string) => {
   switch (code) {
     case "email_not_confirmed":
       return "메일함에서 이메일 인증을 먼저 완료해 주세요.";
+    case "email_address_not_authorized":
+      return "이 주소로는 아직 인증 메일을 보낼 수 없습니다. 운영자에게 메일 발송 설정을 요청하세요.";
     case "over_email_send_rate_limit":
     case "over_request_rate_limit":
       return "요청이 많습니다. 잠시 후 다시 시도하세요.";
@@ -73,7 +75,7 @@ export function Login({
           <h2>{headings[mode]}</h2>
           <p>
             {register
-              ? "사전 등록한 관리자 이메일로 가입하고 메일함에서 인증해 주세요."
+              ? "운영자가 초대한 이메일로 가입하고 메일함에서 인증해 주세요."
               : login
                 ? "직원은 가입 없이 관리자가 보낸 전용 링크나 QR로 접속하세요."
                 : email
@@ -215,7 +217,7 @@ export function Login({
             {login ? (
               <div className="split">
                 <button disabled={pending} onClick={() => change("register")}>
-                  최초 관리자 가입
+                  관리자 가입
                 </button>
                 <button disabled={pending} onClick={() => change("forgot")}>
                   비밀번호 찾기
@@ -330,12 +332,16 @@ const failure = (e: { code?: string; message: string }) =>
 
 export function StaffForm({
   setup,
+  invite = false,
   onAdd,
 }: {
-  setup: boolean;
+  setup?: boolean;
+  // 직원 등록 대신 이메일로 관리자를 초대한다.
+  invite?: boolean;
   onAdd: (person: Person) => void;
 }) {
-  const [job, choose] = useState<Person["role"]>("staff"),
+  const usual = invite ? "manager" : "staff";
+  const [job, choose] = useState<Person["role"]>(usual),
     [pending, wait] = useState(false),
     [note, msg] = useState("");
   const first = useRef<HTMLInputElement>(null);
@@ -354,16 +360,18 @@ export function StaffForm({
     wait(true);
     msg("");
     try {
-      const r = await db!.rpc("add_staff", {
-        employee_name: person.name,
-        job,
-        target: person.quota,
-      });
+      const entry = { employee_name: person.name, job, target: person.quota };
+      const r = invite
+        ? await db!.rpc("invite_admin", {
+            ...entry,
+            address: String(fields.get("email")),
+          })
+        : await db!.rpc("add_staff", entry);
       if (r.error) return msg(failure(r.error));
       onAdd({ ...person, id: r.data });
       form.reset();
-      choose("staff");
-      msg(person.name + "님을 등록했습니다.");
+      choose(usual);
+      msg(person.name + (invite ? "님을 초대했습니다." : "님을 등록했습니다."));
     } catch {
       msg("등록 결과를 확인하지 못했습니다. 새로고침해 명단을 확인하세요.");
     } finally {
@@ -372,11 +380,13 @@ export function StaffForm({
   }
   return (
     <section className="accounts">
-      <h2>직원 등록</h2>
+      <h2>{invite ? "관리자 초대" : "직원 등록"}</h2>
       <p>
-        {setup
-          ? "등록하면 이번 달 근무에 바로 참여합니다. 링크와 QR은 모두 등록한 뒤에 발급해도 됩니다."
-          : "신청을 받기 시작한 달의 참여 직원은 바뀌지 않습니다. 새 직원은 다음 달부터 참여할 수 있습니다."}
+        {invite
+          ? `초대 메일은 자동으로 가지 않습니다. 초대한 뒤 ${location.host} 에서 관리자 가입을 누르고 같은 이메일로 가입하라고 알려 주세요.`
+          : setup
+            ? "등록하면 이번 달 근무에 바로 참여합니다. 링크와 QR은 모두 등록한 뒤에 발급해도 됩니다."
+            : "신청을 받기 시작한 달의 참여 직원은 바뀌지 않습니다. 새 직원은 다음 달부터 참여할 수 있습니다."}
       </p>
       <form
         onSubmit={(e) => {
@@ -420,9 +430,21 @@ export function StaffForm({
               defaultValue={job === "manager" ? 4 : job === "part" ? 3 : 8}
             />
           </label>
+          {invite && (
+            <label>
+              이메일
+              <input
+                required
+                name="email"
+                type="email"
+                maxLength={254}
+                placeholder="name@example.com"
+              />
+            </label>
+          )}
           <button className="primary">
             <UserPlus />
-            등록
+            {invite ? "초대" : "등록"}
           </button>
         </fieldset>
       </form>
@@ -432,6 +454,64 @@ export function StaffForm({
         </p>
       )}
     </section>
+  );
+}
+
+type Admin = { email: string; name: string; joined: boolean };
+export function Admins() {
+  const [items, list] = useState<Admin[]>(),
+    [pending, wait] = useState(false),
+    [note, msg] = useState("");
+  async function read() {
+    const r = await db!.rpc("admin_list");
+    if (r.error) msg("관리자 목록을 불러오지 못했습니다. 새로고침하세요.");
+    else list(r.data);
+  }
+  useEffect(() => {
+    void read();
+  }, []);
+  async function cancel(item: Admin) {
+    if (pending || !confirm(item.name + "님의 초대를 취소할까요?")) return;
+    wait(true);
+    msg("");
+    const r = await db!.rpc("cancel_admin_invite", { address: item.email });
+    msg(r.error ? failure(r.error) : "초대를 취소했습니다.");
+    await read();
+    wait(false);
+  }
+  return (
+    <div className="card config">
+      <StaffForm invite onAdd={() => void read()} />
+      <h2>관리자 목록</h2>
+      {note && (
+        <p className="note" role="status">
+          {note}
+        </p>
+      )}
+      {!items ? (
+        !note && <p>불러오는 중…</p>
+      ) : !items.length ? (
+        <p>아직 초대한 관리자가 없습니다.</p>
+      ) : (
+        items.map((i) => (
+          <div className="linkRow" key={i.email}>
+            <b>{i.name}</b>
+            <small>
+              {i.email}, {i.joined ? "가입 완료" : "가입 대기"}
+            </small>
+            {!i.joined && (
+              <button
+                aria-label={i.name + " 초대 취소"}
+                disabled={pending}
+                onClick={() => cancel(i)}
+              >
+                초대 취소
+              </button>
+            )}
+          </div>
+        ))
+      )}
+    </div>
   );
 }
 
@@ -446,13 +526,17 @@ export function StaffLinks({
     [copied, copy] = useState(""),
     [issued, show] = useState<{ name: string; url: string; qr: string }>();
   const dialog = useRef<HTMLDialogElement>(null);
-  async function read() {
+  async function read(quiet = false) {
     const r = await db!.rpc("staff_status");
-    if (r.error) msg("직원 목록을 불러오지 못했습니다. 새로고침하세요.");
+    if (r.error)
+      quiet || msg("직원 목록을 불러오지 못했습니다. 새로고침하세요.");
     else list(r.data);
   }
   useEffect(() => {
     void read();
+    // 직원이 링크로 연결하면 상태가 바뀌어 보이게 한다.
+    const timer = setInterval(() => document.hidden || read(true), 5000);
+    return () => clearInterval(timer);
   }, []);
   useEffect(() => {
     if (issued) dialog.current?.showModal();

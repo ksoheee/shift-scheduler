@@ -25,6 +25,8 @@ export const local =
   (import.meta.env.DEV || import.meta.env.MODE === "demo");
 export type State = {
   admin: boolean;
+  // 근무표에 나오지 않고 관리자를 초대하는 계정
+  operator?: boolean;
   me: string;
   team: Person[];
   plan: Plan | null;
@@ -72,25 +74,29 @@ function after(n: number) {
 }
 export async function load(m: string, who: string): Promise<State> {
   if (db) {
-    if (session) {
-      const { data, error } = await db.rpc("staff_calendar_read", {
-        m,
-        session_token: session,
-      });
-      if (error) throw error;
-      return data;
+    const read = () =>
+      session
+        ? db!.rpc("staff_calendar_read", { m, session_token: session })
+        : db!.rpc("calendar_read", { m });
+    let { data, error } = await read();
+    // 가입 후 첫 접속에만 관리자 등록을 확인한다.
+    if (!session && error?.code === "P0001") {
+      const membership = await db.rpc("claim_membership");
+      if (membership.error)
+        throw Error(
+          "관리자 등록 정보를 확인하지 못했습니다. 연결 설정을 확인해 주세요.",
+        );
+      if (!membership.data)
+        throw Error(
+          "관리자 계정이 아닙니다. 직원은 개인 전용 링크로 접속하세요.",
+        );
+      ({ data, error } = await read());
     }
-    const membership = await db.rpc("claim_membership");
-    if (membership.error)
+    if (error?.code === "P0001") throw error;
+    if (error)
       throw Error(
-        "관리자 등록 정보를 확인하지 못했습니다. 연결 설정을 확인해 주세요.",
+        "자료를 불러오지 못했습니다. 네트워크를 확인하고 다시 시도하세요.",
       );
-    if (!membership.data)
-      throw Error(
-        "관리자 계정이 아닙니다. 직원은 개인 전용 링크로 접속하세요.",
-      );
-    const { data, error } = await db.rpc("calendar_read", { m });
-    if (error) throw error;
     return data;
   }
   if (!local) throw Error("Supabase 연결 설정이 필요합니다.");
@@ -168,10 +174,9 @@ export async function load(m: string, who: string): Promise<State> {
 // 직원의 다음 달 일정이 없으면 이번 달을 보여 준다.
 export async function loadHome(who: string) {
   const next = homeMonth();
-  const state = await load(next, who);
-  if (!state.admin && state.plan) return { month: next, state };
   const month = shift(next, -1);
-  const now = await load(month, who);
+  const [state, now] = await Promise.all([load(next, who), load(month, who)]);
+  if (!state.admin && state.plan) return { month: next, state };
   return now.plan && (!state.admin || now.plan.phase !== "published")
     ? { month, state: now }
     : { month: next, state };

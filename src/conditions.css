@@ -107,10 +107,14 @@
   border-radius: 12px;
   font-size: 15px;
 }
-.day-grid button:hover:not(:disabled),
 .day-grid .custom {
   background: #eef4ff;
   border-color: var(--blue);
+}
+@media (hover: hover) {
+  .day-grid button:hover:not(:disabled) {
+    border-color: var(--blue);
+  }
 }
 .day-grid button:disabled {
   opacity: 1;

@@ -38,8 +38,11 @@ button {
   padding: 8px 10px;
   transition: background 0.15s;
 }
-button:hover:not(:disabled) {
-  background: #eef3ff;
+/* 휴대폰은 손을 뗀 뒤에도 hover가 남으므로 마우스에만 적용한다. */
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    background: #eef3ff;
+  }
 }
 button:disabled {
   cursor: default;

@@ -252,11 +252,22 @@
   border-radius: 25px;
   font-size: 16px;
 }
-.weekday-picks [aria-pressed="true"],
-.day-grid [aria-pressed="true"] {
+.weekday-picks button[aria-pressed="true"]:not(:disabled),
+.day-grid button[aria-pressed="true"]:not(:disabled) {
+  position: relative;
   color: white;
   background: var(--blue);
   border-color: var(--blue);
+}
+.weekday-picks [aria-pressed="true"]::after,
+.day-grid [aria-pressed="true"]::after {
+  content: "✓";
+  content: "✓" / "";
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  font-size: 11px;
+  font-weight: 700;
 }
 .day-grid [aria-pressed="true"] b,
 .day-grid [aria-pressed="true"] span {

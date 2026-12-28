@@ -14,7 +14,7 @@ import {
   homeMonth,
   resetDemo,
 } from "./store";
-import { StaffForm, StaffLinks, Login, Connect } from "./accounts";
+import { Admins, StaffForm, StaffLinks, Login, Connect } from "./accounts";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -126,6 +126,11 @@ function App() {
   const m = picked || home;
   const unsaved = useRef(false);
   const [v, refresh] = useState(0);
+  // 새로 불러올 때마다 바뀌어 작업 화면을 처음 상태로 되돌린다.
+  const [loadedAt, stamp] = useState(0);
+  const [stale, setStale] = useState(false);
+  const shown = useRef<Awaited<ReturnType<typeof loadHome>> | null>(null);
+  const loaded = useRef<() => void>(undefined);
   const [state, set] = useState<State | null>(null),
     [error, err] = useState("");
   const reset = () => {
@@ -149,6 +154,8 @@ function App() {
     }
   };
   const [busy, wait] = useState(false);
+  const working = useRef(false);
+  working.current = busy;
   useEffect(() => {
     const back = (e: PopStateEvent) => {
       const next = { ...saved(e.state) };
@@ -190,23 +197,74 @@ function App() {
     refresh((i) => i + 1);
   };
   useEffect(() => {
-    let live = true;
-    const show = (s: State) => {
-      if (live) set(s);
-    };
-    set(null);
     err("");
+    setStale(false);
     unsaved.current = false;
-    if (who && !invite)
-      (picked
-        ? load(picked, who).then(show)
-        : loadHome(who).then(({ month, state }) => {
-            if (live) setHome(month);
-            show(state);
-          })
-      ).catch((e) => live && err(e.message));
+    if (!who || invite) return;
+    let live = true,
+      reading = true;
+    const read = async () =>
+      picked
+        ? { month: picked, state: await load(picked, who) }
+        : loadHome(who);
+    const apply = (next: Awaited<ReturnType<typeof read>>) => {
+      shown.current = next;
+      if (!picked) setHome(next.month);
+      set(next.state);
+      err("");
+      setStale(false);
+    };
+    read()
+      .then((next) => {
+        if (!live) return;
+        apply(next);
+        stamp((i) => i + 1);
+      })
+      .catch((e) => live && err(e.message))
+      .finally(() => {
+        reading = false;
+        loaded.current?.();
+      });
+    // 다른 사람이 저장한 내용을 반영한다. 고치던 내용은 덮어쓰지 않는다.
+    // shortcut: 5초마다 다시 읽는다. 동시 접속이 수백 명이 되면 Supabase Realtime으로 바꾼다.
+    const poll = async () => {
+      if (!db || reading || working.current || document.hidden) return;
+      reading = true;
+      try {
+        const next = await read(),
+          old = shown.current;
+        if (!live || working.current) return;
+        if (JSON.stringify(next) === JSON.stringify(old)) return;
+        const mine = (s: typeof next) =>
+          JSON.stringify(s.state.plan?.requests[s.state.me]);
+        if (
+          unsaved.current &&
+          old &&
+          (next.state.admin ||
+            next.month !== old.month ||
+            mine(next) !== mine(old))
+        ) {
+          if (next.state.plan?.version !== old.state.plan?.version)
+            setStale(true);
+          return;
+        }
+        apply(next);
+      } catch (e) {
+        // 통신이 잠시 끊긴 것은 넘기고, 접속 권한이 없어졌을 때만 알린다.
+        if (live && (e as { code?: string }).code === "P0001")
+          err((e as Error).message);
+      } finally {
+        reading = false;
+      }
+    };
+    const timer = setInterval(poll, 5000);
+    window.addEventListener("focus", poll);
+    document.addEventListener("visibilitychange", poll);
     return () => {
       live = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", poll);
+      document.removeEventListener("visibilitychange", poll);
     };
   }, [who, picked, v]);
   useEffect(() => {
@@ -222,14 +280,17 @@ function App() {
     return <Login recovery={recovery} done={() => recover(false)} />;
   const admin = state?.admin,
     team = state?.team || [];
+  const menus = state?.operator
+    ? [4, 0, 2, 3]
+    : admin
+      ? [4, 0, 2, 3, 1]
+      : [4, 0, 5];
   const page =
-    state && !(admin ? [4, 0, 2, 3, 1] : [4, 0, 1, 5]).includes(selected)
-      ? 4
-      : selected;
+    state && !(admin ? menus : [...menus, 1]).includes(selected) ? 4 : selected;
   const menu = !admin && page === 1 ? 4 : page;
   const nav = (
     <div className="nav">
-      {(admin ? [4, 0, 2, 3, 1] : [4, 0, 5]).map((i) => {
+      {menus.map((i) => {
         const t = !admin && i === 0 ? "캘린더" : tabs[i];
         const Icon = icons[i];
         return (
@@ -277,7 +338,9 @@ function App() {
               <>
                 <span>
                   {admin
-                    ? "관리자"
+                    ? state.operator
+                      ? "운영자"
+                      : "관리자"
                     : state?.plan?.staff.find((e) => e.id === state?.me)
                         ?.name || "직원"}
                 </span>
@@ -397,6 +460,12 @@ function App() {
             </button>
           </div>
         </div>
+        {stale && (
+          <p role="status" className="note">
+            이 달의 내용이 다른 곳에서 먼저 저장됐습니다. 지금 고친 내용은
+            저장되지 않을 수 있으니 필요한 내용을 적어 두고 새로고침해 주세요.
+          </p>
+        )}
         {error ? (
           <section className="card empty">
             <p role="alert">{error}</p>
@@ -412,7 +481,7 @@ function App() {
           </section>
         ) : (
           <Workspace
-            key={m + who + v}
+            key={m + who + loadedAt}
             state={state}
             m={m}
             page={page}
@@ -423,10 +492,15 @@ function App() {
             touch={() => {
               unsaved.current = true;
             }}
-            refresh={() => {
-              // 공개한 뒤에도 보던 달에 머문다.
-              open({ month: m }, "replace");
-              reload();
+            refresh={async (to = page) => {
+              await new Promise<void>((done) => {
+                loaded.current = done;
+                // 공개한 뒤에도 보던 달에 머문다.
+                open({ month: m, sub: now.current.sub }, "replace");
+                refresh((i) => i + 1);
+              });
+              loaded.current = undefined;
+              open({ page: to }, to === page ? "replace" : "push");
             }}
             wait={wait}
             busy={busy}
@@ -445,7 +519,7 @@ type Props = {
   sub?: string;
   open: (sub: string) => void;
   touch: () => void;
-  refresh: () => void;
+  refresh: (to?: number) => Promise<void>;
   busy: boolean;
   wait: (b: boolean) => void;
 };
@@ -462,7 +536,7 @@ function Workspace({
   busy,
   wait,
 }: Props) {
-  const { admin, me } = state;
+  const { admin, me, operator } = state;
   const [team, setTeam] = useState(state.team);
   const [x, edit] = useState<Plan>(() => state.plan || initial(m, team));
   const [r, request] = useState<RequestData>(x.requests[me] || empty());
@@ -480,6 +554,18 @@ function Workspace({
     has = draft || published;
   const tab = sub ?? (has ? "roster" : "requests");
   const [revision, revise] = useState<Plan>();
+  // 다른 사람이 저장한 내용이 들어오면 화면만 바꾸고 작성 중인 신청은 둔다.
+  const synced = useRef(state);
+  useEffect(() => {
+    if (synced.current === state) return;
+    synced.current = state;
+    const next = state.plan || initial(m, state.team);
+    setTeam(state.team);
+    edit(next);
+    revise((current) => current && next);
+    if (JSON.stringify(r) === JSON.stringify(x.requests[me] || empty()))
+      request(next.requests[me] || empty());
+  }, [state]);
   const { off, staff } = x;
   const errors = admin && has ? issues(x, off) : [];
   const patch = (delta: Partial<Plan>) => {
@@ -513,9 +599,15 @@ function Workspace({
   };
   const commit = async (action: Action, payload: unknown = {}) => {
     await save(x, me, action, payload);
-    if (action === "draft") go(0);
-    if (action === "request" && !admin) go(m === home ? 4 : 5);
-    refresh();
+    await refresh(
+      action === "draft"
+        ? 0
+        : action === "request" && !admin
+          ? m === home
+            ? 4
+            : 5
+          : undefined,
+    );
   };
   const [checked, setChecked] = useState<{
     plan: Plan;
@@ -628,6 +720,7 @@ function Workspace({
             [
               ["staff", "직원 명단"],
               ["links", "링크와 QR"],
+              ...(operator ? [["admins", "관리자"] as const] : []),
             ] as const
           ).map(([key, label]) => (
             <button
@@ -679,6 +772,8 @@ function Workspace({
         />
       ) : page === 2 && admin && db && sub === "links" ? (
         <StaffLinks onChange={roster} />
+      ) : page === 2 && operator && sub === "admins" ? (
+        <Admins />
       ) : page === 2 && admin ? (
         <div className="card config">
           {db && <StaffForm setup={setup} onAdd={(e) => roster(e, "add")} />}
@@ -768,6 +863,7 @@ function Workspace({
         <RequestStatus
           plan={x}
           progress={requestProgress(x)}
+          noReason={operator ? "사유는 관리자만 볼 수 있습니다" : "사유 없음"}
           actions={has ? null : buttons}
         />
       ) : admin && (!has || tab === "requests") ? (
