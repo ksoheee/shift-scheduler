@@ -1,9 +1,10 @@
-import { example } from "./example";
+import { crowded, example, past } from "./example";
 import { createClient } from "@supabase/supabase-js";
 import {
-  shift,
+  crowdedDays,
   initial,
   sample,
+  shift,
   issues,
   type Plan,
   type Person,
@@ -33,14 +34,42 @@ export const today = () =>
     new Date(),
   );
 export const tour = local && new URLSearchParams(location.search).has("tour");
+export const scenarios = {
+  setup: "근무 조건 설정 전",
+  ready: "신청 시작 전",
+  open: "신청 받는 중",
+  crowded: "신청이 몰린 경우",
+  closed: "신청 마감, 편성 전",
+  draft: "자동 편성 후, 확정 전",
+  published: "확정 근무표",
+  infeasible: "편성 불가 (인원 부족)",
+  unknown: "판정 불가 (시간 초과 흉내)",
+};
+export type Scenario = keyof typeof scenarios;
 const scenario = new URLSearchParams(location.search).get("tour") ?? "";
-export const preview =
-  tour && ["open", "draft", "published"].includes(scenario ?? "")
-    ? scenario
-    : "setup";
+export const preview = tour
+  ? scenario in scenarios
+    ? (scenario as Scenario)
+    : "setup"
+  : null;
+export const demoMonth =
+  !preview || ["closed", "draft", "published"].includes(preview)
+    ? "2026-12"
+    : "2027-01";
+export const homeMonth = () =>
+  local ? demoMonth : shift(today().slice(0, 7), 1);
 const prefix = tour ? "haru.tour." + preview + "." : "haru.v1.";
 const storage = (m: string) => prefix + m;
 const teamKey = tour ? prefix + "team" : "haru.team";
+export function resetDemo() {
+  for (const key of Object.keys(localStorage))
+    if (key.startsWith(prefix) || key === teamKey) localStorage.removeItem(key);
+}
+function after(n: number) {
+  const d = new Date(today() + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
 export async function load(m: string, who: string): Promise<State> {
   if (db) {
     if (session) {
@@ -75,24 +104,54 @@ export async function load(m: string, who: string): Promise<State> {
       ? {
           ...base,
           ...structuredClone(example),
-          phase: tour && preview !== "draft" ? "published" : "draft",
+          phase:
+            preview === "closed"
+              ? "closed"
+              : tour && preview !== "draft"
+                ? "published"
+                : "draft",
         }
-      : initial(m, team);
-  if (tour && !text && m === "2027-01") {
+      : m === "2026-11"
+        ? { ...initial(m, base.staff), ...structuredClone(past) }
+        : initial(m, team);
+  if (preview === "closed" && !text && m === base.month) plan.off = {};
+  if (preview && !text && m === "2027-01") {
+    plan.start = today();
+    plan.end = after(5);
+    if (preview === "ready") {
+      plan.phase = "open";
+      plan.start = after(2);
+      plan.end = after(7);
+    }
     if (preview === "open") {
       plan.phase = "open";
       plan.requests = structuredClone(example.requests);
-      delete plan.requests.G;
+      delete plan.requests.A;
       delete plan.requests.H;
     }
-    plan.start = today();
-    plan.end = shift(today().slice(0, 7), 1) + "-05";
+    if (preview === "crowded") {
+      plan.phase = "open";
+      plan.requests = structuredClone(crowded);
+    }
+    if (preview === "infeasible") plan.min = 7;
   }
   if (plan.phase === "open" && today() > plan.end) plan.phase = "closed";
   if (who !== "admin") {
     if (!plan.staff.some((e) => e.id === who) || plan.phase === "setup")
       return { me: who, admin: false, team: [], plan: null };
-    if (plan.phase !== "published") plan.off = {};
+    if (plan.phase !== "published") {
+      plan.off = {};
+      plan.crowded = crowdedDays(plan);
+    }
+    // 실제 DB(004)처럼 최소 인원과 다른 직원의 직책, 횟수를 보내지 않는다.
+    const visible: Partial<Plan> = plan;
+    delete visible.min;
+    delete visible.overrides;
+    delete visible.season;
+    delete visible.seasonMin;
+    plan.staff = plan.staff.map((e) =>
+      e.id === who ? e : ({ id: e.id, name: e.name } as Person),
+    );
     for (const id in plan.requests)
       if (id !== who)
         plan.requests[id] = {
@@ -101,7 +160,21 @@ export async function load(m: string, who: string): Promise<State> {
           notes: {},
         };
   }
-  return { me: who, admin: who === "admin", team, plan };
+  // 체험용 관리자는 매니저 강민서를 겸한다.
+  const admin = who === "admin";
+  return { me: admin ? "A" : who, admin, team, plan };
+}
+// 홈은 다음 달을 보여 준다. 관리자가 이번 달을 아직 공개하지 않았거나
+// 직원의 다음 달 일정이 없으면 이번 달을 보여 준다.
+export async function loadHome(who: string) {
+  const next = homeMonth();
+  const state = await load(next, who);
+  if (!state.admin && state.plan) return { month: next, state };
+  const month = shift(next, -1);
+  const now = await load(month, who);
+  return now.plan && (!state.admin || now.plan.phase !== "published")
+    ? { month, state: now }
+    : { month: next, state };
 }
 export type Action =
   "conditions" | "open" | "close" | "request" | "draft" | "publish";

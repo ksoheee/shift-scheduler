@@ -463,7 +463,7 @@ export function Accounts({
       </form>
       {issued && (
         <div className="issued">
-          <b>{issued.name}님의 일회용 링크 · 24시간 유효</b>
+          <b>{issued.name}님의 일회용 링크 (24시간 유효)</b>
           <p>본인에게만 전달하세요. 이 화면을 닫으면 다시 볼 수 없습니다.</p>
           {location.protocol !== "https:" && (
             <p role="alert">
@@ -512,12 +512,12 @@ export function Accounts({
           {note}
         </p>
       )}
-      <h3>직원 연결 · {items.length}명</h3>
+      <h3>직원 연결 {items.length}명</h3>
       {items.map((i) => (
         <div className="linkRow" key={i.id}>
           <b>{i.name}</b>
           <small>
-            {roleNames[i.role]} · {i.quota}일 · {i.status}
+            {roleNames[i.role]}, {i.quota}일, {i.status}
           </small>
           <button
             className="outline"

@@ -21,7 +21,7 @@ test("경계와 수량", () => {
   assert.equal(solverInput(x, true).day_off_requests.length, 0);
   assert.equal(JSON.stringify(solverInput(x, false)).includes("상견례"), false);
 });
-test("누락·휴무일 위반", () => {
+test("누락과 휴무일 위반", () => {
   let x = sample();
   assert.equal(issues(x, {}).length, 8);
   let off = Object.fromEntries(x.staff.map((e) => [e.id, []]));

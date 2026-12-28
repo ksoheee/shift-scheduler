@@ -31,7 +31,7 @@ test("필요조건과 실제 판정은 별개이며 수량은 독립 계산", ()
   assert.equal(checkResult(null).state, "feasible");
   assert.equal(checkResult(new Error("timeout")).state, "unknown");
   assert.equal(
-    checkResult(new Infeasible("편성 불가 · 조건")).state,
+    checkResult(new Infeasible("편성 불가. 조건")).state,
     "infeasible",
   );
 });

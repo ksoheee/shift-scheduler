@@ -7,6 +7,7 @@ import {
   Plus,
   X,
   AlertCircle,
+  Pencil,
 } from "lucide-react";
 import {
   seasonChange,
@@ -16,6 +17,8 @@ import {
   dow,
   needed,
   preflight,
+  roleNames,
+  shortDate,
   type checkResult,
   type Plan,
 } from "./domain";
@@ -66,7 +69,6 @@ type Props = {
   result?: { plan: Plan; result: ReturnType<typeof checkResult> };
   verify: (x: Plan) => void;
   finish: (x: Plan) => void;
-  back: () => void;
 };
 export function Conditions({
   plan,
@@ -74,16 +76,15 @@ export function Conditions({
   result,
   verify,
   finish,
-  back,
 }: Props) {
   const [revision, revise] = useState(plan);
+  const [editing, edit] = useState(plan.phase === "setup");
   const x = plan.phase === "setup" ? plan : revision;
   const patch = (delta: Partial<Plan>) =>
     plan.phase === "setup" ? parentPatch(delta) : revise({ ...x, ...delta });
   const season = x.season ?? "off";
   const suggestion = suggestMin(x);
-  const locked = x.phase === "draft" || x.phase === "published",
-    r = preflight(x),
+  const r = preflight(x),
     invalid = r.state === "invalid",
     outcome = result?.plan === x ? result.result : r;
   const [day, pick] = useState(1),
@@ -98,9 +99,10 @@ export function Conditions({
     modal.current?.showModal();
   }
   const canCheck = r.state === "necessary";
+  if (!editing) return <Summary plan={plan} edit={() => edit(true)} />;
   return (
     <div className="condition-layout">
-      <fieldset disabled={locked} className="condition-main">
+      <div className="condition-main">
         <section className="card">
           <div className="condition-title">
             <h2>최소 근무 인원</h2>
@@ -164,11 +166,9 @@ export function Conditions({
         <section className="card">
           <div className="condition-title">
             <h2>날짜별 설정</h2>
-            {!locked && (
-              <small>
-                날짜를 눌러 인원이나 전원 출근 여부를 바꿀 수 있어요.
-              </small>
-            )}
+            <small>
+              날짜를 누르면 그날 최소 인원이나 전원 출근일을 바꿀 수 있어요.
+            </small>
           </div>
           <div className="day-grid">
             {labels.map((l) => (
@@ -212,12 +212,19 @@ export function Conditions({
             </p>
           )}
         </section>
-      </fieldset>
+      </div>
       <aside className="condition-side">
         <section className="card conditions">
           <h2>편성 가능 여부</h2>
           <b className={"outcome " + outcome.state} role="status">
-            {locked && canCheck ? "근무 조건 설정 완료" : outcome.message}
+            {outcome.state === "necessary" ? (
+              <>
+                <Check />
+                인원 조건을 충족해요
+              </>
+            ) : (
+              outcome.message
+            )}
           </b>
           <div className="capacity">
             {[
@@ -241,13 +248,13 @@ export function Conditions({
                   {c.ok ? <Check /> : <AlertCircle />}
                   <span>
                     {c.label}
-                    {!c.ok && " · " + c.help}
+                    {!c.ok && ": " + c.help}
                   </span>
                 </div>
               ))}
             </div>
           )}
-          {!locked && suggestion !== null && (
+          {suggestion !== null && (
             <button
               className="outline wide"
               onClick={() =>
@@ -260,38 +267,44 @@ export function Conditions({
               하루 최소 {suggestion}명으로 조정
             </button>
           )}
-          {!locked && canCheck && (
+          {canCheck && (
             <button className="outline wide" onClick={() => verify(x)}>
               사전 검증
             </button>
           )}
+          {outcome.state === "necessary" && (
+            <small className="check-note">
+              인원 수로만 확인한 결과예요. 실제 편성이 되는지는 사전 검증으로
+              확인해요.
+            </small>
+          )}
         </section>
         <section className="card">
-          {locked ? (
-            <>
-              <p>자동 편성 후에는 근무 조건이 잠겨요.</p>
-              <button className="outline wide" onClick={back}>
-                근무표 보기
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                className="primary wide"
-                disabled={!canCheck}
-                onClick={() => finish(x)}
-              >
-                <Check />
-                {x.phase === "setup"
-                  ? "근무 조건 설정 완료"
-                  : "근무 조건 변경 저장"}
-              </button>
-              <small>
-                {x.phase === "setup"
-                  ? "편성을 검증한 뒤 신청 기간을 저장해요."
-                  : "기존 신청 기록은 유지됩니다. 마감된 신청은 다시 열리지 않습니다."}
-              </small>
-            </>
+          <button
+            className="primary wide"
+            disabled={!canCheck}
+            onClick={() => finish(x)}
+          >
+            <Check />
+            {x.phase === "setup"
+              ? "근무 조건 설정 완료"
+              : "근무 조건 변경 저장"}
+          </button>
+          <small>
+            {x.phase === "setup"
+              ? "편성을 검증한 뒤 신청 기간을 저장해요."
+              : "기존 신청 기록은 유지됩니다. 마감된 신청은 다시 열리지 않습니다."}
+          </small>
+          {x.phase !== "setup" && (
+            <button
+              className="outline wide"
+              onClick={() => {
+                revise(plan);
+                edit(false);
+              }}
+            >
+              수정 취소
+            </button>
           )}
         </section>
       </aside>
@@ -352,5 +365,85 @@ export function Conditions({
         </div>
       </dialog>
     </div>
+  );
+}
+
+function Summary({ plan: x, edit }: { plan: Plan; edit: () => void }) {
+  const r = preflight(x);
+  const locked = x.phase === "draft" || x.phase === "published";
+  const month = Number(x.month.slice(5));
+  const roles = (["manager", "staff", "part"] as const)
+    .map(
+      (role) => [role, x.staff.filter((e) => e.role === role).length] as const,
+    )
+    .filter(([, n]) => n)
+    .map(([role, n]) => roleNames[role] + " " + n)
+    .join(", ");
+  const custom = Object.entries(x.overrides).filter(
+    ([d]) => !x.mandatory.includes(+d),
+  );
+  return (
+    <section className="condition-summary">
+      <div className="split">
+        <p>
+          {locked
+            ? "자동 편성 후에는 근무 조건을 바꿀 수 없어요."
+            : "자동 편성 전까지 수정할 수 있어요."}
+        </p>
+        {!locked && (
+          <button className="outline" onClick={edit}>
+            <Pencil />
+            수정하기
+          </button>
+        )}
+      </div>
+      <dl className="card">
+        <div>
+          <dt>최소 근무 인원</dt>
+          <dd>
+            <b>하루 {x.min}명</b>{" "}
+            <small>({x.season === "peak" ? "성수기" : "비수기"})</small>
+            {custom.length > 0 && (
+              <p>{custom.map(([d, n]) => `${month}/${d} ${n}명`).join(", ")}</p>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>전원 출근일</dt>
+          <dd>
+            <b>
+              {x.mandatory.map((d) => month + "/" + d).join(", ") || "없음"}
+            </b>
+          </dd>
+        </div>
+        <div>
+          <dt>휴무 신청 기간</dt>
+          <dd>
+            <b>
+              {shortDate(x.start)} ~ {shortDate(x.end)}
+            </b>
+          </dd>
+        </div>
+        <div>
+          <dt>근무 대상</dt>
+          <dd>
+            <b>{x.staff.length}명</b> <small>({roles})</small>
+          </dd>
+        </div>
+        <div>
+          <dt>편성 가능 여부</dt>
+          <dd>
+            <b className={r.state === "necessary" ? "good" : "fail"}>
+              {r.state === "necessary"
+                ? "편성할 수 있는 인원이에요"
+                : r.message}
+            </b>
+            <p>
+              필요 {r.required}인일, 확보 {r.available}인일
+            </p>
+          </dd>
+        </div>
+      </dl>
+    </section>
   );
 }

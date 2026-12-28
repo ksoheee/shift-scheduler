@@ -6,6 +6,11 @@ import assert from "node:assert/strict";
 const root = process.env.DEMO_BUILD;
 assert(root);
 const plan = sample();
+plan.phase = "open";
+plan.start = "2000-01-01";
+plan.end = "2099-01-05";
+delete plan.requests.F;
+delete plan.requests.G;
 delete plan.requests.H;
 for (const r of Object.values(plan.requests)) r.notes = {};
 const browser = await chromium.launch({
@@ -28,10 +33,12 @@ try {
       plan,
     );
     await p.goto("http://localhost:5298/");
-    await p.getByText("직원별 신청", { exact: false }).waitFor();
+    const click = (name) =>
+      p.getByRole("button", { name, exact: true }).click();
+    if (await p.getByText("신청 현황 보기", { exact: true }).count())
+      await click("신청 현황 보기");
+    await p.getByText("직원별 신청", { exact: true }).waitFor();
     await p.evaluate(() => document.fonts.ready);
-    if (width === 1360 && process.env.SHOT)
-      await p.locator("aside").screenshot({ path: process.env.SHOT });
     const fits = async () =>
       assert(
         await p.evaluate(
@@ -39,18 +46,29 @@ try {
         ),
       );
     await fits();
-    if (!process.env.BASELINE) {
-      await p.getByText("제출 7 / 8명").waitFor();
-      await p.getByText("미신청 · 한소율").waitFor();
-      await p
-        .locator("button.request-counts")
-        .filter({ hasText: "25일" })
-        .click();
-      await p.locator("dialog[open]").waitFor();
-      await p.keyboard.press("Escape");
-    }
+    if (process.env.SHOTS && [1360, 390].includes(width))
+      await p.screenshot({
+        path: process.env.SHOTS + "/intake-" + width + ".png",
+        fullPage: true,
+      });
+    await p.getByText("5 / 8명 제출").waitFor();
+    await p.getByText("미신청 3명").waitFor();
+    assert.equal(await p.locator(".overbook-row").count(), 1);
+    await p.locator(".overbook-row").click();
+    assert.equal(await p.locator("dialog[open] .applicant").count(), 4);
+    await p.keyboard.press("Escape");
+    await click("12월 3일 신청 0명");
+    await p.getByText("이날은 신청이 없습니다.").waitFor();
+    await p.keyboard.press("Escape");
+    await click("미신청자 알림");
+    await p.locator("dialog[open]").waitFor();
+    await p.keyboard.press("Escape");
+    p.on("dialog", (d) => d.accept());
+    await click("신청 마감");
+    await p.getByText("신청 마감, 직원이 낸 원본").waitFor();
+    await p.getByRole("button", { name: "자동 편성", exact: true }).waitFor();
     await p.getByLabel("체험 계정").selectOption("C");
-    await p.getByText("휴무 신청 확인", { exact: true }).waitFor();
+    await p.getByText(/근무표를 만들고 있어요/).waitFor();
     assert.equal(await p.locator(".request-progress").count(), 0);
     await fits();
     console.log(width, "admin + staff OK");
