@@ -145,11 +145,7 @@ export function requestProgress(x: Plan) {
     const wantsOff = (p: Person) => x.requests[p.id]?.dates.includes(day);
     const count = x.staff.filter(wantsOff).length;
     const capacity = Math.max(0, x.staff.length - Math.max(1, needed(x, day)));
-    const managers = x.staff.filter((p) => p.role === "manager");
-    const manager = managers.length > 0 && managers.every(wantsOff);
-    // One manager staying on duty can also resolve one place over capacity.
-    const excess = Math.max(count - capacity, manager ? 1 : 0);
-    return { day, count, capacity, excess, manager };
+    return { day, count, capacity, excess: Math.max(0, count - capacity) };
   });
   return {
     submitted: x.staff.length - missing.length,
@@ -165,7 +161,7 @@ export const crowdedDays = (x: Plan) =>
 export function conflicts(x: Plan) {
   return days(x.month).filter((d) => {
     let on = x.staff.filter((e) => !x.requests[e.id]?.dates.includes(d));
-    return on.length < needed(x, d) || !on.some((e) => e.role === "manager");
+    return on.length < needed(x, d);
   });
 }
 export function issues(x: Plan, off: Off) {
@@ -197,7 +193,6 @@ export function issues(x: Plan, off: Off) {
   for (const d of ds) {
     const on = x.staff.filter((e) => !off[e.id].includes(d));
     if (on.length < needed(x, d)) out.push(d + "일 근무 인원 부족");
-    if (!on.some((e) => e.role === "manager")) out.push(d + "일 매니저 부재");
   }
   return out;
 }
@@ -231,8 +226,6 @@ export function solverInput(x: Plan, pre = false) {
 export function solve(x: Plan, pre = false): Promise<Off> {
   return new Promise((resolve, reject) => {
     const margin = supply(x);
-    if (!x.staff.some((e) => e.role === "manager"))
-      return reject(Error("매니저가 필요합니다."));
     if (margin < 0)
       return reject(
         Error(
@@ -259,7 +252,7 @@ export function solve(x: Plan, pre = false): Promise<Off> {
       if (data.state === "INFEASIBLE")
         return reject(
           new Infeasible(
-            "편성 불가. 매니저와 주별 출근 목표, 전원 출근일을 확인하세요.",
+            "편성 불가. 최소 인원과 휴무 횟수, 주별 출근 목표, 전원 출근일을 확인하세요.",
           ),
         );
       if (!data.rows || (!pre && data.state !== "OPTIMAL"))
@@ -380,9 +373,6 @@ export function preflight(x: Plan) {
   const required = ds.reduce((sum, d) => sum + needed(x, d), 0);
   const available = x.staff.reduce((sum, e) => sum + n - quotaOff(x, e), 0);
   const margin = available - required;
-  const managerDays = x.staff
-    .filter((e) => e.role === "manager")
-    .reduce((sum, e) => sum + n - e.quota, 0);
   const short = ds.filter((d) => needed(x, d) > size);
   const blocked = x.staff.filter((e) =>
     e.role === "part"
@@ -400,13 +390,6 @@ export function preflight(x: Plan) {
       help:
         Math.max(0, -margin) +
         "인일 부족. 직원을 추가하거나 최소 인원을 낮추세요.",
-    },
-    {
-      label: "매니저 근무",
-      ok: managerDays >= n,
-      help:
-        Math.max(0, n - managerDays) +
-        "인일 부족. 매니저 참여와 휴무 횟수를 확인하세요.",
     },
     {
       label: "날짜별 최소 인원",

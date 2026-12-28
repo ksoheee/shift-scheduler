@@ -31,17 +31,11 @@ async function optimize(x: Input, seed: number) {
       Object.fromEntries(days.map((d) => [d, m.newBoolVar()])),
     ]),
   );
-  const managers = E.filter((e) => e.role == "manager");
   for (const d of days) {
     const cap = x.mandatory_work_dates.includes(d)
       ? 0
       : E.length - x.daily_requirements[d];
     m.addLinearConstraint(sum(E.map((e) => a[e.id][d])), 0, cap);
-    m.addLinearConstraint(
-      sum(managers.map((e) => a[e.id][d])),
-      0,
-      managers.length - 1,
-    );
   }
   const dev: LinearExprLike[] = [],
     pref: LinearExprLike[] = [],

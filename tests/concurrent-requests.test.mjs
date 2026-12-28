@@ -86,6 +86,37 @@ test("같은 버전을 보고 있던 직원들의 신청", async () => {
     await save(version + 2, "close");
     await assert.rejects(request(b, version + 2, [9]), /신청할 수 없습니다/);
     assert.deepEqual((await read(b)).requests[b.id].dates, [8]);
+
+    // 매니저가 모두 쉬는 날도 최소 인원만 채우면 공개할 수 있다.
+    await db.exec(
+      `reset role;update plans set body=jsonb_set(body,'{staff,0,quota}','1');set role authenticated`,
+    );
+    await save(version + 3, "draft", {
+      [boss]: [1],
+      [a.id]: [2, 3],
+      [b.id]: [2, 3],
+    });
+    await save(version + 4, "publish");
+    assert.equal((await read(a)).phase, "published");
+
+    // 링크 없이 직원만 등록하고, 관리자만 할 수 있다.
+    const add = (name, job, target) =>
+      q("select add_staff($1,$2,$3) v", name, job, target);
+    const id = await add(" 새 직원 ", "part", 3);
+    const row = (await q("select staff_status() v")).find((s) => s.id === id);
+    assert.deepEqual(row, {
+      id,
+      name: "새 직원",
+      role: "part",
+      quota: 3,
+      status: "미연결",
+    });
+    await assert.rejects(add("새 직원", "part", 8), /직원 정보를 확인/);
+    await assert.rejects(add(" ", "staff", 8), /직원 정보를 확인/);
+    await db.exec("set app.me='10000000-0000-0000-0000-000000000002'");
+    await assert.rejects(add("새 직원", "staff", 8), /관리자 전용/);
+    await db.exec("reset role;set role anon");
+    await assert.rejects(add("새 직원", "staff", 8), /permission denied/);
   } finally {
     await db.close();
   }

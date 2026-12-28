@@ -28,12 +28,12 @@ test("누락과 휴무일 위반", () => {
   off.A = [31, 31];
   assert.ok(issues(x, off).length > 0);
 });
-test("총량 부족과 매니저 공백 검출", () => {
+test("총량 부족을 검출하고 매니저가 모두 쉬는 날은 허용", () => {
   const x = sample();
   x.min = 6;
   assert.ok(supply(x) < 0);
   const off = Object.fromEntries(x.staff.map((e) => [e.id, []]));
   off.A = [2];
   off.B = [2];
-  assert.ok(issues(x, off).includes("2일 매니저 부재"));
+  assert.ok(!issues(x, off).some((i) => i.startsWith("2일")));
 });

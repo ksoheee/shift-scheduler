@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import {
   Check,
-  ShieldCheck,
   LockKeyhole,
   Minus,
   Plus,
@@ -66,6 +65,9 @@ function Counter({
 type Props = {
   plan: Plan;
   patch: (delta: Partial<Plan>) => void;
+  // 신청을 받기 시작한 뒤 고치는 중인 조건. 다른 화면에 다녀와도 남는다.
+  revision?: Plan;
+  revise: (x?: Plan) => void;
   result?: { plan: Plan; result: ReturnType<typeof checkResult> };
   verify: (x: Plan) => void;
   finish: (x: Plan) => void;
@@ -73,13 +75,14 @@ type Props = {
 export function Conditions({
   plan,
   patch: parentPatch,
+  revision,
+  revise,
   result,
   verify,
   finish,
 }: Props) {
-  const [revision, revise] = useState(plan);
-  const [editing, edit] = useState(plan.phase === "setup");
-  const x = plan.phase === "setup" ? plan : revision;
+  const editing = plan.phase === "setup" || !!revision;
+  const x = plan.phase === "setup" ? plan : (revision ?? plan);
   const patch = (delta: Partial<Plan>) =>
     plan.phase === "setup" ? parentPatch(delta) : revise({ ...x, ...delta });
   const season = x.season ?? "off";
@@ -99,7 +102,7 @@ export function Conditions({
     modal.current?.showModal();
   }
   const canCheck = r.state === "necessary";
-  if (!editing) return <Summary plan={plan} edit={() => edit(true)} />;
+  if (!editing) return <Summary plan={plan} edit={() => revise(plan)} />;
   return (
     <div className="condition-layout">
       <div className="condition-main">
@@ -128,10 +131,6 @@ export function Conditions({
             />
             명 근무
           </div>
-          <small>
-            <ShieldCheck />
-            매니저는 매일 1명 이상 근무해요.
-          </small>
           {Object.keys(x.overrides).length > 0 && (
             <small>
               기본 인원을 바꾸면 날짜별 인원도 함께 변경돼요. 전원 출근일은
@@ -296,13 +295,7 @@ export function Conditions({
               : "기존 신청 기록은 유지됩니다. 마감된 신청은 다시 열리지 않습니다."}
           </small>
           {x.phase !== "setup" && (
-            <button
-              className="outline wide"
-              onClick={() => {
-                revise(plan);
-                edit(false);
-              }}
-            >
+            <button className="outline wide" onClick={() => revise(undefined)}>
               수정 취소
             </button>
           )}

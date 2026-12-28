@@ -10,7 +10,7 @@ test("근무 조건 변경과 신청 기록 보호", async () => {
     await db.exec(
       "create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);create function auth.uid() returns uuid language sql as $$select current_setting('app.me')::uuid$$",
     );
-    for (const file of ["001", "002", "003", "004", "005", "006"])
+    for (const file of ["001", "002", "003", "004", "005", "006", "007"])
       await db.exec(readFileSync("supabase/" + file + ".sql", "utf8"));
     const q = async (sql, ...args) => (await db.query(sql, args)).rows[0]?.v;
     const admin =

@@ -35,7 +35,7 @@ test("필요조건과 실제 판정은 별개이며 수량은 독립 계산", ()
     "infeasible",
   );
 });
-test("총량이 충분해도 매니저, 날짜별 인원, 짧은 주 전원 출근 충돌 탐지", () => {
+test("총량이 충분해도 날짜별 인원, 짧은 주 전원 출근 충돌 탐지", () => {
   const x = sample();
   x.staff[1].role = "staff";
   x.overrides[1] = 9;
@@ -44,9 +44,12 @@ test("총량이 충분해도 매니저, 날짜별 인원, 짧은 주 전원 출�
   assert(r.margin > 0);
   assert.deepEqual(
     r.checks.map((c) => c.ok),
-    [true, false, false, false],
+    [true, false, false],
   );
   assert.equal(r.state, "infeasible");
+  const small = { ...sample(), min: 1, mandatory: [] };
+  small.staff = [small.staff[0], small.staff[2], small.staff[3]];
+  assert.equal(preflight(small).state, "necessary");
   assert.equal(preflight({ ...x, min: 0 }).state, "invalid");
   assert.equal(preflight({ ...x, start: "2030-01-01" }).state, "invalid");
 });

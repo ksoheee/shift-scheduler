@@ -143,20 +143,6 @@ function Table({
             })}
             <td />
           </tr>
-          {admin && (
-            <tr>
-              <th scope="row">매니저</th>
-              {shown.map((d) => {
-                const n = working(d).filter((e) => e.role === "manager").length;
-                return (
-                  <td key={d} className={mark(d) + (n ? "" : "violation")}>
-                    {n}
-                  </td>
-                );
-              })}
-              <td />
-            </tr>
-          )}
         </tfoot>
       </table>
     </div>
@@ -196,10 +182,7 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
       staff.filter((e) => requests(e).includes(n)).length + "명 신청";
     if (!admin) return count;
     const row = requestProgress(x).days.find((r) => r.day === n)!;
-    return (
-      `${count}, 휴무 가능 ${row.capacity}명` +
-      (row.manager ? ", 매니저 모두 신청" : "")
-    );
+    return `${count}, 휴무 가능 ${row.capacity}명`;
   };
   const all = staff.flatMap((e) => requests(e).map((n) => ({ e, n })));
   const missed = all.filter(({ e, n }) => !off[e.id]?.includes(n));

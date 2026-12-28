@@ -54,6 +54,7 @@ try {
           role: "staff",
           status: "접속 대기",
         };
+        if (method === "add_staff") items = [{ ...entry, status: "미연결" }];
         if (method === "issue_staff_link") items = [entry];
         if (method === "disable_staff") items = [{ ...entry, status: "차단" }];
         const data = {
@@ -77,6 +78,7 @@ try {
           },
           logout: {},
           staff_status: items,
+          add_staff: entry.id,
           issue_staff_link: { id: entry.id, token: "fixture" },
           disable_staff: null,
           staff_calendar_read: {
@@ -121,17 +123,44 @@ try {
         await rows.first().locator("input").fill("6");
         await click("저장");
         await page.getByPlaceholder("이름", { exact: true }).fill("가상 직원");
-        await click("등록 및 발급");
+        await click("등록");
+        // 링크 창 없이 다음 직원을 바로 입력할 수 있다.
+        await page.getByText("가상 직원님을 등록했습니다.").waitFor();
+        assert.equal(await page.locator("dialog[open]").count(), 0);
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute("name") === "name",
+        );
+        assert.equal(await rows.count(), 2);
+        await click("링크와 QR");
+        await click("가상 직원 링크와 QR 발급");
+        const issued = page.locator("dialog[open]");
+        await issued.getByAltText("직원 전용 연결 QR 코드").waitFor();
+        assert.match(
+          await issued.getByLabel("직원 전용 링크").inputValue(),
+          /#staff=fixture$/,
+        );
+        assert(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          `link ${width}`,
+        );
+        if (process.env.LINK_SHOT && width === 390)
+          await page.screenshot({ path: process.env.LINK_SHOT });
         await click("닫기");
         await page.getByText(/접속 대기/).waitFor();
+        await click("직원 명단");
         await page.evaluate(() => document.fonts.ready);
         if (process.env.SHOTS && width === 1360)
           await page.locator(".config").screenshot({ path: process.env.SHOTS });
         if (!process.env.BASELINE) {
           assert.equal(await rows.count(), 2);
           assert.match(await rows.first().innerText(), /월 휴무 6회/);
-          await click("차단");
+          await click("링크와 QR");
+          await click("가상 직원 차단");
           await page.getByText(/차단 해제 및 발급/).waitFor();
+          await page.evaluate(() => history.back());
+          await page.getByText("이 달 참여 직원").waitFor();
           assert.equal(await rows.count(), 1);
           assert.match(await rows.first().innerText(), /월 휴무 6회/);
           // 다시 로그인하면 보던 달이 아니라 홈의 달에서 시작한다.

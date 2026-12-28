@@ -108,11 +108,6 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
               <span>{r.count}명</span>
               <span>{r.capacity}명</span>
               <b>+{r.excess}명</b>
-              {r.manager && (
-                <small>
-                  매니저가 모두 신청했어요. 최소 1명은 근무해야 해요.
-                </small>
-              )}
             </button>
           ))}
         </section>
