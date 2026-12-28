@@ -92,7 +92,17 @@ try {
         await page.addInitScript(() =>
           localStorage.setItem("haru.staff.https://haru.invalid", "fixture"),
         );
-      await page.goto("http://localhost:5298/");
+      for (const path of admin ? ["#staff=x", ""] : [""]) {
+        await page.goto("http://localhost:5298/" + path);
+        if (!admin) continue;
+        await page.locator(".login").waitFor();
+        assert(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          `login ${path} ${width}`,
+        );
+      }
       const click = (name) =>
         page.getByRole("button", { name, exact: true }).click();
       if (admin) {
