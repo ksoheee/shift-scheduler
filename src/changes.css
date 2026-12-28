@@ -102,3 +102,18 @@
 fieldset > .card.panel + .card.panel {
   margin-top: 16px;
 }
+.home-logo {
+  padding: 0;
+  text-align: left;
+}
+@media (hover: hover) {
+  .home-logo:hover:not(:disabled) {
+    background: none;
+  }
+}
+.swap-form form {
+  margin-top: 14px;
+}
+.card > .split + .change-row {
+  margin-top: 12px;
+}

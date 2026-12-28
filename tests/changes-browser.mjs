@@ -54,11 +54,15 @@ async function start(width, month, delta) {
     await p.getByRole("heading", { level: 1, name: "홈" }).waitFor();
     await p.evaluate((s) => history.replaceState(s, ""), { page, month });
     // 계정은 새로고침하면 관리자로 돌아가므로 기록 이동으로 달을 연다.
-    await p.evaluate((s) => {
-      history.pushState(null, "");
-      history.back();
-      return s;
-    });
+    // 뒤로가기를 시험할 수 있게 앞 화면 기록도 하나 남긴다.
+    await p.evaluate(
+      (s) => {
+        history.pushState(s, "");
+        history.pushState(null, "");
+        history.back();
+      },
+      { page, month },
+    );
     await p
       .locator(".month b")
       .filter({ hasText: month.slice(0, 4) })
@@ -132,14 +136,22 @@ async function changes(width) {
   const wait = (text) => p.getByText(text).first().waitFor();
   const swap = async () => {
     await as("B", 5);
-    await wait("휴무 교환 요청");
+    // 입력란은 버튼을 눌러야 열리고, 뒤로가기는 창만 닫는다.
+    const form = p.locator("dialog[open]");
+    assert.equal(await p.getByLabel(/^내 휴무일/).isVisible(), false);
+    await click("교환 요청하기");
+    await form.waitFor();
+    await p.evaluate(() => history.back());
+    await form.waitFor({ state: "detached" });
+    await p.getByRole("heading", { level: 1, name: "내 요청" }).waitFor();
+    await click("교환 요청하기");
     await pick("내 휴무일", "12");
     await pick("바꿀 동료", "C");
     await pick("동료의 휴무일", "24");
-    assert(await p.getByRole("button", { name: "교환 요청하기" }).isDisabled());
+    assert(await p.getByRole("button", { name: "요청 보내기" }).isDisabled());
     await p.getByLabel("동료와 이야기해 서로 동의했습니다").check();
     await fits("swap");
-    await click("교환 요청하기");
+    await click("요청 보내기");
     await wait("교환 승인 대기");
   };
   await swap();
@@ -168,7 +180,15 @@ async function changes(width) {
   );
 
   // 긴급 수정: 인원이 부족해도 사유를 적으면 반영된다.
-  await click("긴급 수정");
+  // 교환과 긴급 수정은 서로 다른 카드다.
+  assert.equal(
+    await p
+      .locator(".card", { hasText: "휴무 교환 요청" })
+      .getByText("긴급 수정")
+      .count(),
+    0,
+  );
+  await click("근무표 바꾸기");
   await pick("날짜", "12");
   await pick("쉬게 할 직원", "B");
   await wait(/인원이 부족하지만 반영할 수 있습니다/);
@@ -190,11 +210,12 @@ async function changes(width) {
 
   // 반려하면 사유가 요청한 직원에게 보인다.
   await as("B", 5);
+  await click("교환 요청하기");
   await pick("내 휴무일", "24");
   await pick("바꿀 동료", "D");
   await pick("동료의 휴무일", "8");
   await p.getByLabel("동료와 이야기해 서로 동의했습니다").check();
-  await click("교환 요청하기");
+  await click("요청 보내기");
   await wait("교환 승인 대기");
   await as("admin", 6);
   await click("반려");

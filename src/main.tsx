@@ -332,7 +332,14 @@ function App() {
     <>
       <header>
         <div className="bar">
-          <Brand />
+          <button
+            className="home-logo"
+            aria-label="하루표 홈으로"
+            disabled={busy}
+            onClick={() => go(4)}
+          >
+            <Brand />
+          </button>
           {nav}
           <div className="identity">
             {local ? (

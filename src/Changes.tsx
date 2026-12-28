@@ -98,6 +98,7 @@ export function StaffSwaps({
   today: string;
   submit: (s: { to: string; give: number; take: number; memo: string }) => void;
 }) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [give, setGive] = useState(0),
     [to, setTo] = useState(""),
     [take, setTake] = useState(0),
@@ -126,19 +127,36 @@ export function StaffSwaps({
   const ready = give && to && take && theirs(to).includes(take);
   return (
     <>
-      <section className="card panel swap-form">
-        <h2>휴무 교환 요청</h2>
+      <section className="card panel">
+        <h2>휴무 교환</h2>
         <p>
           동료와 먼저 이야기한 뒤 요청하세요. 관리자가 승인하면 근무표가
           바뀝니다. 휴무일 {swapDays(x)}일 전까지 요청할 수 있습니다.
         </p>
-        {!mine.length ? (
-          <p>지금 교환할 수 있는 휴무일이 없습니다.</p>
+        {mine.length ? (
+          <button
+            className="primary"
+            onClick={() => dialog.current?.showModal()}
+          >
+            <ArrowLeftRight />
+            교환 요청하기
+          </button>
         ) : (
+          <p>지금 교환할 수 있는 휴무일이 없습니다.</p>
+        )}
+        <dialog ref={dialog} className="swap-form" aria-label="휴무 교환 요청">
+          <div className="split">
+            <h2>휴무 교환 요청</h2>
+            <button aria-label="닫기" onClick={() => dialog.current?.close()}>
+              <X />
+            </button>
+          </div>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (ready && agreed) submit({ to, give, take, memo });
+              if (!ready || !agreed) return;
+              dialog.current?.close();
+              submit({ to, give, take, memo });
             }}
           >
             <label>
@@ -228,11 +246,10 @@ export function StaffSwaps({
               동료와 이야기해 서로 동의했습니다
             </label>
             <button className="primary" disabled={!ready || !agreed}>
-              <ArrowLeftRight />
-              교환 요청하기
+              요청 보내기
             </button>
           </form>
-        )}
+        </dialog>
       </section>
       <section className="card panel">
         <h2>내 교환과 변경 내역</h2>
@@ -282,7 +299,7 @@ export function ChangeRequests({
           <h2>
             휴무 교환 요청 <em>{waits.length}</em>
           </h2>
-          {open && <UrgentEdit plan={x} today={today} submit={fix} />}
+          <small>직원이 보낸 요청</small>
         </div>
         {!open ? (
           <p>근무표를 확정하면 교환 요청과 긴급 수정을 처리할 수 있습니다.</p>
@@ -339,6 +356,18 @@ export function ChangeRequests({
           );
         })}
       </section>
+      {open && (
+        <section className="card panel">
+          <div className="split">
+            <h2>긴급 수정</h2>
+            <UrgentEdit plan={x} today={today} submit={fix} />
+          </div>
+          <p>
+            갑자기 못 나오는 직원이 생겼을 때 관리자가 직원 요청 없이 근무표를
+            바로 바꿉니다.
+          </p>
+        </section>
+      )}
       {open && (
         <section className="card panel">
           <h2>변경 이력</h2>
@@ -407,7 +436,7 @@ function UrgentEdit({
     <>
       <button className="outline" onClick={() => dialog.current?.showModal()}>
         <Siren />
-        긴급 수정
+        근무표 바꾸기
       </button>
       <dialog ref={dialog} className="staff-dialog" aria-label="긴급 수정">
         <div className="split">
