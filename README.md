@@ -25,7 +25,20 @@ npm run dev
 insert into public.enrollments(email,name,role,quota,admin) values('admin@example.org','관리자','manager',4,true);
 ```
 3. .env.example을 .env.local로 복사하고 프로젝트 URL과 publishable key를 입력한다. service_role 키는 클라이언트에 넣지 않는다. 서버를 재시작한다. 운영 빌드에 설정이 없으면 로그인 대신 연결 설정 안내가 나온다.
-4. npm run build 로 운영용 dist를 생성한다. 정적 호스트 루트에서 /solver/ 경로를 유지하고 .wasm에 application/wasm MIME을 적용한다. 실서비스 연결과 실제 기기 검증 전에는 공개 배포하지 않는다.
+4. npm run build 로 운영용 dist를 생성한다. 정적 호스트 루트에서 /solver/ 경로를 유지하고 .wasm에 application/wasm MIME을 적용한다. 배포는 아래 Cloudflare 배포 순서를 따른다.
+
+## Cloudflare 배포
+
+화면만 Cloudflare Workers 정적 파일로 배포한다. 데이터와 로그인은 Supabase, 자동 편성은 관리자 브라우저가 맡으므로 서버 코드는 없다. 설정은 wrangler.jsonc와 public/_headers에 있다. 별도 도메인이 없으면 주소는 https://shift-scheduler.<계정 이름>.workers.dev 다.
+
+1. 새 마이그레이션이 있으면 Supabase에 먼저 적용한다.
+2. 최신 main에서 npm ci 를 실행하고 .env.local에 프로젝트 URL과 publishable key가 있는지 확인한다. 두 값은 빌드할 때 화면 파일에 들어간다.
+3. 처음 한 번은 npx wrangler@4 login 으로 Cloudflare 계정을 연결한다.
+4. npm run deploy 를 실행한다. 운영용으로 다시 빌드한 뒤 배포하므로 체험 빌드가 올라가지 않는다.
+5. 처음 배포한 뒤 Supabase의 Authentication > URL Configuration에서 Site URL을 배포 주소로 바꾸고 Redirect URLs에 배포 주소와 http://localhost:3000/ 을 추가한다. 가입 인증과 비밀번호 재설정 메일이 이 주소로 돌아온다.
+6. 관리자 로그인, 자동 편성, 시험용 직원 링크를 실제 휴대폰에서 확인한다. 확인이 끝날 때까지 직원에게 링크를 보내지 않는다. 링크는 발급한 사이트 주소로 만들어지므로 배포 주소에서 발급한다.
+
+문제가 생기면 npx wrangler@4 rollback 으로 이전 화면으로 되돌린다. DB 변경은 되돌아가지 않는다.
 
 ## 직원 기기 연결
 
@@ -42,7 +55,7 @@ insert into public.enrollments(email,name,role,quota,admin) values('admin@exampl
 
 근무 조건은 자동 편성 전까지 변경할 수 있다. 전원 출근일로 변경해도 기존 신청 기록은 보존하며 실제 배정은 전원 출근을 우선한다. 마감일은 한국 시간 기준 당일까지 포함한다. 이후 조회, 저장 시 마감 상태가 적용되며 관리자 조기 마감도 가능하다. 직원의 원본 신청과 추천 초안을 분리한다. 확정 시 DB가 사용자 역할, 버전, 직원별, 일자별 필수 조건을 다시 검사한다. DB가 최적성을 증명하지는 않는다. 기본 우선순위는 주차별 편차, 신청 건수, 최저 개인 반영률, 선호 요일 순이다. 알바의 짧은 주에는 실험의 반올림 방식을 유지한다.
 
-첫 버전은 한 사업장, 직원별 전용 링크, 자동 편성 후 조건 잠금, 공개 후 수정 잠금을 전제로 한다. 예외 승인 및 변경 이력, 맞교환, 알림은 후속 범위다. 실제 권한 설정, iPhone/Android 및 Cloudflare에서의 검증은 별도다.
+첫 버전은 한 사업장, 직원별 전용 링크, 자동 편성 후 조건 잠금, 공개 후 수정 잠금을 전제로 한다. 예외 승인 및 변경 이력, 맞교환, 알림은 후속 범위다. 실제 배포 주소와 iPhone/Android에서의 검증은 별도다.
 
 ## 근무 조건과 단계별 체험
 
