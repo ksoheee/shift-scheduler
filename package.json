@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "preview": "vite preview",
+    "deploy": "npm run build && npx wrangler@4 deploy",
     "postinstall": "node setup.mjs",
     "predev": "node setup.mjs",
     "prebuild": "node setup.mjs"
