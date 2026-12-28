@@ -3,6 +3,7 @@ import {
   CalendarCheck2,
   CircleCheck,
   UserPlus,
+  UserRound,
   Mail,
   LockKeyhole,
   Eye,
@@ -12,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import QRCode from "qrcode";
-import { db, invite, staffKey, session } from "./store";
+import { adminLink, db, invite, staffKey, session } from "./store";
 import { roleNames, type Person, type RosterAction } from "./domain";
 type View = "login" | "register" | "forgot" | "reset";
 const headings = {
@@ -49,7 +50,7 @@ export function Login({
   recovery: boolean;
   done: () => void;
 }) {
-  const [screen, set] = useState<View>("login"),
+  const [screen, set] = useState<View>(adminLink ? "register" : "login"),
     [pending, wait] = useState(false),
     [note, msg] = useState(""),
     [show, peek] = useState(false);
@@ -76,7 +77,7 @@ export function Login({
           <h2>{headings[mode]}</h2>
           <p>
             {register
-              ? "운영자가 초대한 이메일로 가입하고 메일함에서 인증해 주세요."
+              ? "가입한 뒤 메일함에서 인증하면 바로 관리자로 시작합니다. 이미 계정이 있으면 로그인하세요."
               : login
                 ? "직원은 가입 없이 관리자가 보낸 전용 링크나 QR로 접속하세요."
                 : email
@@ -115,7 +116,14 @@ export function Login({
                       ? await db.auth.signUp({
                           email: address,
                           password: pw,
-                          options: { emailRedirectTo: redirectTo },
+                          options: {
+                            emailRedirectTo: redirectTo,
+                            // 다른 기기에서 인증해도 이어서 가입을 마친다.
+                            data: {
+                              admin_link: adminLink,
+                              name: String(form.get("name")).trim(),
+                            },
+                          },
                         })
                       : mode === "forgot"
                         ? await db.auth.resetPasswordForEmail(address, {
@@ -126,6 +134,9 @@ export function Login({
                     msg(errorText(error.code));
                     return;
                   }
+                  // 관리자로 시작하는 기기에서는 직원 연결을 쓰지 않는다.
+                  if (adminLink && mode !== "forgot")
+                    localStorage.removeItem(staffKey);
                   if (mode === "reset") {
                     done();
                     return;
@@ -134,7 +145,7 @@ export function Login({
                     change("login");
                     msg(
                       register
-                        ? "가입 가능한 이메일이면 인증 메일이 발송됩니다. 기존 계정은 로그인해 주세요."
+                        ? "인증 메일을 보냈습니다. 메일함과 스팸함에서 링크를 눌러 주세요. 이미 가입한 이메일이면 로그인하세요."
                         : "계정이 있다면 메일함에서 재설정 링크를 확인해 주세요.",
                     );
                   }
@@ -146,6 +157,22 @@ export function Login({
               }}
             >
               <fieldset disabled={pending} className="authFields">
+                {register && (
+                  <label>
+                    이름
+                    <div>
+                      <UserRound />
+                      <input
+                        name="name"
+                        autoComplete="name"
+                        maxLength={50}
+                        pattern=".*\S.*"
+                        placeholder="근무표에 나올 이름"
+                        required
+                      />
+                    </div>
+                  </label>
+                )}
                 {email && (
                   <label>
                     이메일
@@ -217,7 +244,16 @@ export function Login({
             </form>
             {login ? (
               <div className="split">
-                <button disabled={pending} onClick={() => change("register")}>
+                <button
+                  disabled={pending}
+                  onClick={() =>
+                    adminLink
+                      ? change("register")
+                      : msg(
+                          "관리자 가입은 링크로만 할 수 있습니다. 기존 관리자에게 가입 링크를 요청하세요.",
+                        )
+                  }
+                >
                   관리자 가입
                 </button>
                 <button disabled={pending} onClick={() => change("forgot")}>
@@ -333,35 +369,23 @@ const failure = (e: { code?: string; message: string }) =>
 
 export function StaffForm({
   setup,
-  invite = false,
   onAdd,
 }: {
   setup?: boolean;
-  // 직원 등록 대신 이메일로 관리자를 초대한다.
-  invite?: boolean;
   onAdd: (person: Person) => void;
 }) {
-  const usual = invite ? "manager" : "staff";
-  const [job, choose] = useState<Person["role"]>(usual),
+  const [job, choose] = useState<Person["role"]>("staff"),
     [pending, wait] = useState(false),
     [note, msg] = useState(""),
-    [copied, copy] = useState(""),
-    [done, finish] = useState<{ name: string; email: string }>();
+    [done, finish] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
-  const title = invite ? "관리자 초대" : "직원 등록";
-  const guide = `하루표 관리자로 초대했습니다.
-1. ${location.origin} 에 접속합니다.
-2. 관리자 가입을 누르고 ${done?.email} 로 가입합니다.
-3. 메일로 온 인증 링크를 누른 뒤 로그인합니다.`;
   function clear() {
-    finish(undefined);
+    finish("");
     msg("");
-    copy("");
   }
   async function add(form: HTMLFormElement) {
     if (pending) return;
     const fields = new FormData(form);
-    const email = String(fields.get("email") ?? "").trim();
     const person = {
       name: String(fields.get("name")).trim(),
       role: job,
@@ -370,17 +394,15 @@ export function StaffForm({
     wait(true);
     msg("");
     try {
-      const entry = { employee_name: person.name, job, target: person.quota };
-      const r = invite
-        ? await db!.rpc("invite_admin", {
-            ...entry,
-            address: email,
-          })
-        : await db!.rpc("add_staff", entry);
+      const r = await db!.rpc("add_staff", {
+        employee_name: person.name,
+        job,
+        target: person.quota,
+      });
       if (r.error) return msg(failure(r.error));
       onAdd({ ...person, id: r.data });
-      choose(usual);
-      finish({ name: person.name, email });
+      choose("staff");
+      finish(person.name);
     } catch {
       msg("결과를 확인하지 못했습니다. 새로고침해 명단을 확인하세요.");
     } finally {
@@ -391,16 +413,16 @@ export function StaffForm({
     <>
       <button className="primary" onClick={() => dialog.current?.showModal()}>
         <UserPlus />
-        {title}
+        직원 등록
       </button>
       <dialog
         ref={dialog}
         className="staff-dialog"
-        aria-label={title}
+        aria-label="직원 등록"
         onClose={clear}
       >
         <div className="split">
-          <h2>{done ? (invite ? "초대 완료" : "등록 완료") : title}</h2>
+          <h2>{done ? "등록 완료" : "직원 등록"}</h2>
           <button aria-label="닫기" onClick={() => dialog.current?.close()}>
             <X />
           </button>
@@ -409,51 +431,18 @@ export function StaffForm({
           <>
             <p className="done" role="status">
               <CircleCheck />
-              {done.name}님을 {invite ? "초대했습니다." : "등록했습니다."}
+              {done}님을 등록했습니다.
             </p>
-            {invite ? (
-              <>
-                <p>
-                  <b>아직 메일은 가지 않았습니다.</b> 아래 안내를 직접 보내
-                  주세요. 인증 메일은 이 이메일로 가입할 때 갑니다.
-                </p>
-                <textarea
-                  aria-label="보낼 안내"
-                  readOnly
-                  rows={6}
-                  value={guide}
-                  onFocus={(e) => e.target.select()}
-                />
-                {copied && <p role="status">{copied}</p>}
-              </>
-            ) : (
-              <p>
-                {setup
-                  ? "이번 달 근무에 바로 참여합니다."
-                  : "다음 달부터 참여할 수 있습니다."}{" "}
-                접속 링크는 링크와 QR에서 발급하세요.
-              </p>
-            )}
+            <p>
+              {setup
+                ? "이번 달 근무에 바로 참여합니다."
+                : "다음 달부터 참여할 수 있습니다."}{" "}
+              접속 링크는 링크와 QR에서 발급하세요.
+            </p>
             <div className="dialog-buttons">
-              {invite ? (
-                <button
-                  className="outline"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(guide);
-                      copy("안내를 복사했습니다.");
-                    } catch {
-                      copy("안내 글을 눌러 직접 복사하세요.");
-                    }
-                  }}
-                >
-                  안내 복사
-                </button>
-              ) : (
-                <button className="outline" onClick={clear}>
-                  한 명 더 등록
-                </button>
-              )}
+              <button className="outline" onClick={clear}>
+                한 명 더 등록
+              </button>
               <button
                 autoFocus
                 className="primary"
@@ -471,11 +460,9 @@ export function StaffForm({
             }}
           >
             <p>
-              {invite
-                ? "가입할 수 있는 이메일을 등록합니다. 메일은 자동으로 가지 않습니다."
-                : setup
-                  ? "등록하면 이번 달 근무에 바로 참여합니다."
-                  : "이미 신청을 받기 시작한 달에는 들어가지 않고, 다음 달부터 참여할 수 있습니다."}
+              {setup
+                ? "등록하면 이번 달 근무에 바로 참여합니다."
+                : "이미 신청을 받기 시작한 달에는 들어가지 않고, 다음 달부터 참여할 수 있습니다."}
             </p>
             <fieldset disabled={pending}>
               <label>
@@ -488,18 +475,6 @@ export function StaffForm({
                   placeholder="이름"
                 />
               </label>
-              {invite && (
-                <label>
-                  이메일
-                  <input
-                    required
-                    name="email"
-                    type="email"
-                    maxLength={254}
-                    placeholder="name@example.com"
-                  />
-                </label>
-              )}
               <label>
                 직책
                 <select
@@ -535,7 +510,7 @@ export function StaffForm({
                   취소
                 </button>
                 <button className="primary">
-                  {pending ? "저장 중…" : invite ? "초대하기" : "등록하기"}
+                  {pending ? "저장 중…" : "등록하기"}
                 </button>
               </div>
             </fieldset>
@@ -546,66 +521,149 @@ export function StaffForm({
   );
 }
 
-type Admin = { email: string; name: string; joined: boolean };
-export function Admins() {
-  const [items, list] = useState<Admin[]>(),
+type Status = {
+  // 운영자는 관리자가 아직 없을 때만 링크를 만들 수 있다.
+  can: boolean;
+  links: number;
+  admins: { id: string; name: string; email: string }[];
+};
+export function Admins({ me }: { me: string }) {
+  const [state, set] = useState<Status>(),
     [pending, wait] = useState(false),
-    [note, msg] = useState("");
-  async function read() {
-    const r = await db!.rpc("admin_list");
-    if (r.error) msg("관리자 목록을 불러오지 못했습니다. 새로고침하세요.");
-    else list(r.data);
+    [note, msg] = useState(""),
+    [copied, copy] = useState(""),
+    [link, show] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  async function read(quiet = false) {
+    const r = await db!.rpc("admin_status");
+    if (!r.error) set(r.data);
+    else if (!quiet) msg("관리자 명단을 불러오지 못했습니다. 새로고침하세요.");
   }
   useEffect(() => {
     void read();
+    // 링크를 받은 사람이 가입하면 명단에 바로 보이게 한다.
+    const timer = setInterval(() => document.hidden || read(true), 5000);
+    return () => clearInterval(timer);
   }, []);
-  async function cancel(item: Admin) {
-    if (pending || !confirm(item.name + "님의 초대를 취소할까요?")) return;
+  useEffect(() => {
+    if (link) dialog.current?.showModal();
+  }, [link]);
+  async function change(cancel = false) {
+    if (
+      pending ||
+      (cancel && !confirm("아직 쓰지 않은 관리자 가입 링크를 모두 취소할까요?"))
+    )
+      return;
     wait(true);
     msg("");
-    const r = await db!.rpc("cancel_admin_invite", { address: item.email });
-    msg(r.error ? failure(r.error) : "초대를 취소했습니다.");
-    await read();
-    wait(false);
+    copy("");
+    try {
+      const r = await db!.rpc(
+        cancel ? "cancel_admin_links" : "create_admin_link",
+      );
+      if (r.error) return msg(failure(r.error));
+      if (cancel) msg("가입 링크를 취소했습니다.");
+      else show(location.origin + "/#admin=" + r.data);
+      await read();
+    } catch {
+      msg("결과를 확인하지 못했습니다. 새로고침한 뒤 다시 시도하세요.");
+    } finally {
+      wait(false);
+    }
   }
+  const guide = `하루표 관리자 가입 링크입니다. 7일 안에 한 번만 쓸 수 있습니다.
+${link}
+1. 링크를 열어 이름, 이메일, 비밀번호를 입력합니다.
+2. 메일로 온 인증 링크를 누르면 바로 시작합니다.`;
   return (
-    <div className="card config">
+    <section className="card config">
       <div className="split">
         <h2>관리자 명단</h2>
-        <StaffForm invite onAdd={() => void read()} />
+        {state?.can && (
+          <button
+            className="primary"
+            disabled={pending}
+            onClick={() => change()}
+          >
+            <UserPlus />
+            가입 링크 만들기
+          </button>
+        )}
       </div>
       <p>
-        초대한 사람이 같은 이메일로 관리자 가입을 하면 가입 완료로 바뀝니다.
+        {state && !state.can
+          ? "관리자를 더 추가하려면 관리자가 가입 링크를 만들면 됩니다."
+          : "함께 관리할 사람에게 가입 링크를 보내세요. 가입한 사람은 근무표와 직원 정보를 모두 볼 수 있습니다."}
       </p>
       {note && (
         <p className="note" role="status">
           {note}
         </p>
       )}
-      {!items ? (
-        !note && <p>불러오는 중…</p>
-      ) : !items.length ? (
-        <p>아직 초대한 관리자가 없습니다.</p>
-      ) : (
-        items.map((i) => (
-          <div className="linkRow" key={i.email}>
-            <b>{i.name}</b>
-            <small>
-              {i.email}, {i.joined ? "가입 완료" : "가입 대기"}
-            </small>
-            {!i.joined && (
-              <button
-                aria-label={i.name + " 초대 취소"}
-                disabled={pending}
-                onClick={() => cancel(i)}
-              >
-                초대 취소
-              </button>
-            )}
-          </div>
-        ))
+      {!state
+        ? !note && <p>불러오는 중…</p>
+        : !state.admins.length && <p>아직 가입한 관리자가 없습니다.</p>}
+      {state?.admins.map((a) => (
+        <div className="linkRow" key={a.id}>
+          <b>
+            {a.name}
+            {a.id === me && " (나)"}
+          </b>
+          <small>{a.email}</small>
+        </div>
+      ))}
+      {state?.can && !!state.links && (
+        <div className="linkRow">
+          <small>아직 쓰지 않은 가입 링크 {state.links}개</small>
+          <button disabled={pending} onClick={() => change(true)}>
+            모두 취소
+          </button>
+        </div>
       )}
-    </div>
+      <dialog
+        ref={dialog}
+        className="staff-dialog"
+        aria-label="관리자 가입 링크"
+        onClose={() => show("")}
+      >
+        <div className="split">
+          <h2>가입 링크를 만들었습니다</h2>
+          <button aria-label="닫기" onClick={() => dialog.current?.close()}>
+            <X />
+          </button>
+        </div>
+        <p>
+          관리자가 될 사람에게만 직접 보내 주세요. 이 창을 닫으면 링크를 다시 볼
+          수 없습니다.
+        </p>
+        <textarea
+          aria-label="보낼 안내"
+          readOnly
+          rows={9}
+          value={guide}
+          onFocus={(e) => e.target.select()}
+        />
+        {copied && <p role="status">{copied}</p>}
+        <div className="dialog-buttons">
+          <button className="outline" onClick={() => dialog.current?.close()}>
+            닫기
+          </button>
+          <button
+            className="primary"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(guide);
+                copy("안내를 복사했습니다. 카톡 등에 붙여 넣으세요.");
+              } catch {
+                copy("안내 글을 눌러 직접 복사하세요.");
+              }
+            }}
+          >
+            안내 복사
+          </button>
+        </div>
+      </dialog>
+    </section>
   );
 }
 

@@ -798,7 +798,7 @@ function Workspace({
             [
               ["staff", "직원 명단"],
               ["links", "링크와 QR"],
-              ...(operator ? [["admins", "관리자"] as const] : []),
+              ["admins", "관리자"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -868,8 +868,8 @@ function Workspace({
         />
       ) : page === 2 && admin && db && sub === "links" ? (
         <StaffLinks onChange={roster} />
-      ) : page === 2 && operator && sub === "admins" ? (
-        <Admins />
+      ) : page === 2 && admin && db && sub === "admins" ? (
+        <Admins me={me} />
       ) : page === 2 && admin ? (
         <div className="card config">
           <div className="split">

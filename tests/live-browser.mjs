@@ -10,7 +10,7 @@ const browser = await chromium.launch({
   channel: "chrome",
   chromiumSandbox: true,
 });
-async function start(admin, operator = false) {
+async function start(admin, operator = false, link = "") {
   const phone = { width: 390, height: 844 };
   const p = await browser.newPage({
     viewport: phone,
@@ -26,7 +26,9 @@ async function start(admin, operator = false) {
   const server = {
     calls: [],
     most: 0,
-    invites: [],
+    admins: [],
+    links: 0,
+    member: !link,
     plan: {
       ...sample(),
       month,
@@ -42,7 +44,11 @@ async function start(admin, operator = false) {
     },
   };
   let active = 0;
-  const user = { id: "boss", email: "demo@example.org" };
+  const user = {
+    id: "boss",
+    email: "demo@example.org",
+    user_metadata: link ? { admin_link: "b".repeat(64), name: "새 점장" } : {},
+  };
   await p.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === "http://localhost:5298")
@@ -68,13 +74,13 @@ async function start(admin, operator = false) {
       server.plan.version++;
       server.plan.requests.C = { ...body.payload, at: server.plan.version };
     }
-    if (method === "invite_admin")
-      server.invites.push({
-        email: body.address,
-        name: body.employee_name,
-        joined: false,
-      });
-    if (method === "cancel_admin_invite") server.invites = [];
+    if (method === "create_admin_link") server.links = 1;
+    if (method === "cancel_admin_links") server.links = 0;
+    if (method === "signup") server.signup = body;
+    if (method === "use_admin_link") {
+      server.used = body;
+      server.member = true;
+    }
     server.most = Math.max(server.most, ++active);
     await new Promise((r) => setTimeout(r, 60));
     active--;
@@ -89,18 +95,30 @@ async function start(admin, operator = false) {
       user,
       calendar_read: reply,
       staff_calendar_read: reply,
-      admin_list: server.invites,
+      create_admin_link: "a".repeat(64),
+      admin_status: {
+        can: !server.admins.length,
+        links: server.links,
+        admins: server.admins,
+      },
+      claim_membership: false,
+      signup: user,
       staff_status: [],
     };
+    if (method === "calendar_read" && !server.member)
+      return route.fulfill({
+        status: 400,
+        json: { code: "P0001", message: "관리자 전용" },
+      });
     return route.fulfill({ json: data[method] ?? null }).catch(() => {});
   });
-  if (!admin)
+  if (!admin || link.startsWith("#admin="))
     await p.addInitScript(() =>
       localStorage.setItem("haru.staff.https://haru.invalid", "fixture"),
     );
-  await p.goto("http://localhost:5298/");
+  await p.goto("http://localhost:5298/" + link);
   const click = (name) => p.getByRole("button", { name, exact: true }).tap();
-  if (admin) {
+  if (admin && !link) {
     await p.locator("input[name=email]").fill(user.email);
     await p.locator("input[name=password]").fill("fixture-only");
     await click("관리자 로그인");
@@ -203,47 +221,70 @@ async function operator() {
   ]);
   await click("직원 관리");
   await click("관리자");
-  await p.getByText("아직 초대한 관리자가 없습니다.").waitFor();
-  assert.equal(await p.getByLabel("이메일").isVisible(), false);
-  await click("관리자 초대");
-  await p.getByPlaceholder("이름", { exact: true }).fill("가상 점장");
-  await p.getByLabel("이메일").fill("boss@example.org");
-  // 실패하면 창과 입력이 남는다.
-  await p.route(
-    "**/rpc/invite_admin",
-    (route) =>
-      route.fulfill({
-        status: 400,
-        json: { code: "P0001", message: "이미 초대한 이메일입니다." },
-      }),
-    { times: 1 },
-  );
-  await click("초대하기");
-  await p.locator("dialog[open] [role=alert]").waitFor();
-  assert.equal(await p.getByLabel("이메일").inputValue(), "boss@example.org");
-  await click("초대하기");
-  // 완료와 다음 할 일이 창에 바로 보인다.
-  await p.getByText("가상 점장님을 초대했습니다.").waitFor();
-  await p.getByText("아직 메일은 가지 않았습니다.").waitFor();
+  await p.getByText("아직 가입한 관리자가 없습니다.").waitFor();
+  await click("가입 링크 만들기");
+  await p.locator("dialog[open]").waitFor();
   assert.match(
     await p.getByLabel("보낼 안내").inputValue(),
-    /관리자 가입을 누르고 boss@example\.org 로 가입/,
+    /http:\/\/localhost:5298\/#admin=a{64}\n/,
   );
   await fits();
   if (process.env.DONE_SHOT)
     await p.screenshot({ path: process.env.DONE_SHOT });
-  await click("완료");
-  await p.getByText("boss@example.org, 가입 대기").waitFor();
-  assert.equal(server.invites[0].name, "가상 점장");
-  await fits();
+  await p.getByRole("button", { name: "닫기" }).last().tap();
+  await p.getByText("아직 쓰지 않은 가입 링크 1개").waitFor();
   if (process.env.INVITE_SHOT)
     await p.screenshot({ path: process.env.INVITE_SHOT, fullPage: true });
-  await click("가상 점장 초대 취소");
-  await p.getByText("초대를 취소했습니다.").waitFor();
+  await click("모두 취소");
+  await p.getByText("가입 링크를 취소했습니다.").waitFor();
+  // 관리자가 가입하면 새로고침 없이 보이고, 운영자의 링크 버튼은 사라진다.
+  server.admins = [{ id: "new", name: "가상 점장", email: "boss@example.org" }];
+  await p.getByText("boss@example.org").waitFor();
+  assert.equal(
+    await p.getByRole("button", { name: "가입 링크 만들기" }).count(),
+    0,
+  );
+  await p.close();
+}
+// 직원으로 연결된 기기에서도 가입 링크를 열면 관리자로 가입한다.
+async function signup() {
+  const token = "b".repeat(64);
+  const { p, server, click, fits } = await start(
+    true,
+    false,
+    "#admin=" + token,
+  );
+  await p.getByRole("heading", { name: "관리자 가입" }).waitFor();
+  assert(!p.url().includes(token));
+  await p.getByLabel("이름").fill(" 새 점장 ");
+  await p.locator("input[name=email]").fill("demo@example.org");
+  await p.locator("input[name=password]").fill("fixture-only");
+  await p.locator("input[name=repeat]").fill("fixture-only");
+  await fits();
+  if (process.env.JOIN_SHOT)
+    await p.screenshot({ path: process.env.JOIN_SHOT });
+  await click("관리자 가입");
+  await p.getByText(/인증 메일을 보냈습니다/).waitFor();
+  assert.deepEqual(server.signup.data, { admin_link: token, name: "새 점장" });
+  // 메일 인증 뒤 다른 화면에서 로그인해도 가입 정보로 이어진다.
+  await p.locator("input[name=email]").fill("demo@example.org");
+  await p.locator("input[name=password]").fill("fixture-only");
+  await click("관리자 로그인");
+  await p.getByText("미신청 8명").waitFor();
+  assert.deepEqual(server.used, { token, employee_name: "새 점장" });
+  await p.close();
+}
+// 링크가 없으면 가입 화면 대신 안내가 나온다.
+async function closed() {
+  const { p, server, click } = await start(true, false, "?");
+  await click("관리자 가입");
+  await p.getByText(/링크로만 할 수 있습니다/).waitFor();
+  assert.equal(await p.locator("input[name=repeat]").count(), 0);
+  assert(!server.calls.includes("signup"));
   await p.close();
 }
 try {
-  await Promise.all([admin(), staff(), operator()]);
+  await Promise.all([admin(), staff(), operator(), signup(), closed()]);
   console.log("Live update checks passed");
 } finally {
   await browser.close();

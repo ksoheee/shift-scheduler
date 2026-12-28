@@ -17,9 +17,18 @@ const url = import.meta.env.VITE_SUPABASE_URL,
 export const invite = location.hash.startsWith("#staff=")
   ? location.hash.slice(7) || "invalid"
   : "";
-if (invite) history.replaceState(null, "", location.pathname + location.search);
+export const adminLink = location.hash.startsWith("#admin=")
+  ? location.hash.slice(7) || "invalid"
+  : "";
+if (invite || adminLink)
+  history.replaceState(null, "", location.pathname + location.search);
+// 열려 있던 탭에 링크를 붙여 넣어도 처음부터 연다.
+window.addEventListener("hashchange", () => {
+  if (/^#(staff|admin)=/.test(location.hash)) location.reload();
+});
 export const staffKey = "haru.staff." + url;
-export const session = url && key ? localStorage.getItem(staffKey) : null;
+export const session =
+  url && key && !adminLink ? localStorage.getItem(staffKey) : null;
 export const db = url && key ? createClient(url, key) : null;
 export const local =
   !db &&
@@ -28,7 +37,7 @@ export const local =
   (import.meta.env.DEV || import.meta.env.MODE === "demo");
 export type State = {
   admin: boolean;
-  // 근무표에 나오지 않고 관리자를 초대하는 계정
+  // 근무표에 나오지 않고 첫 관리자의 가입 링크를 만드는 계정
   operator?: boolean;
   me: string;
   team: Person[];
@@ -91,10 +100,24 @@ export async function load(m: string, who: string): Promise<State> {
         throw Error(
           "관리자 등록 정보를 확인하지 못했습니다. 연결 설정을 확인해 주세요.",
         );
-      if (!membership.data)
-        throw Error(
-          "관리자 계정이 아닙니다. 직원은 개인 전용 링크로 접속하세요.",
-        );
+      if (!membership.data) {
+        const { user } = (await db.auth.getSession()).data.session ?? {};
+        const token = adminLink || user?.user_metadata?.admin_link;
+        if (!token)
+          throw Error(
+            "관리자 계정이 아닙니다. 관리자는 가입 링크로, 직원은 개인 전용 링크로 접속하세요.",
+          );
+        const joined = await db.rpc("use_admin_link", {
+          token,
+          employee_name:
+            user?.user_metadata?.name || user?.email?.split("@")[0] || "",
+        });
+        if (joined.error?.code === "P0001") throw joined.error;
+        if (joined.error)
+          throw Error(
+            "관리자 가입을 마치지 못했습니다. 네트워크를 확인하고 다시 시도하세요.",
+          );
+      }
       ({ data, error } = await read());
     }
     if (error?.code === "P0001") throw error;
