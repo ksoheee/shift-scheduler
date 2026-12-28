@@ -72,7 +72,7 @@ export function RequestFlow({
     set({ ...r, dates: toggle(r.dates, d), notes });
     say("");
   }
-  const review = (
+  const review = (r: RequestData) => (
     <dl>
       <div>
         <dt>선호 요일</dt>
@@ -104,7 +104,12 @@ export function RequestFlow({
         <>
           <h2>{month}월 휴무를 신청했어요</h2>
           <p>{x.end}까지 고칠 수 있습니다.</p>
-          {review}
+          {review(sent)}
+          {JSON.stringify(r) !== JSON.stringify(sent) && (
+            <p role="status" className="note">
+              고치던 내용이 있어요. 아직 제출하지 않았습니다.
+            </p>
+          )}
           <div className="flow-buttons">
             <button className="primary" onClick={() => go(1)}>
               신청 내용 고치기
@@ -227,7 +232,7 @@ export function RequestFlow({
       {step === 3 && (
         <>
           <h2>신청 내용을 확인해 주세요</h2>
-          {review}
+          {review(r)}
           <div className="flow-buttons">
             <button className="outline" onClick={() => go(2)}>
               이전

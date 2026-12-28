@@ -33,7 +33,8 @@ async function check(width) {
   p.on("pageerror", (e) => {
     throw e;
   });
-  p.on("dialog", (d) => d.accept());
+  let accept = true;
+  p.on("dialog", (d) => (accept ? d.accept() : d.dismiss()));
   await p.route("**/*", (route) => {
     const u = new URL(route.request().url());
     if (u.origin !== "http://localhost:5298") return route.abort();
@@ -123,7 +124,18 @@ async function check(width) {
     await click("휴무 신청");
     if (scenario === "open") await see("선호 휴무 요일");
     if (scenario === "ready") await see("휴무 신청 시작 전이에요");
-    if (scenario === "crowded") await see("1월 휴무를 신청했어요");
+    if (scenario === "crowded") {
+      // 제출하지 않은 변경은 제출한 신청으로 보이지 않는다.
+      await see("1월 휴무를 신청했어요");
+      await click("신청 내용 고치기");
+      await click("다음");
+      await click("7일 0명 신청");
+      await click("근무표");
+      await click("휴무 신청");
+      await see("고치던 내용이 있어요. 아직 제출하지 않았습니다.");
+      assert.equal(await p.getByText(/^1\/7/).count(), 0);
+      await p.getByText(/^1\/16/).waitFor();
+    }
     await settled("request-" + scenario);
   }
   // 확정 근무표: 표, 주 단위, 신청 원본, 지난 달
@@ -160,8 +172,15 @@ async function check(width) {
   await click("표");
   await click("월 전체");
   assert.equal(await p.locator(".roster-table tr:has(.unmet)").count(), 1);
-  assert.equal(await p.getByText("근무 / 최소").count(), 0);
+  assert.equal(await p.getByText("근무/최소").count(), 0);
+  assert.equal(await p.locator(".roster-table .violation").count(), 0);
+  assert.equal(await p.locator(".roster-table tfoot tr").count(), 1);
   await settled("staff-table");
+  // 다음 달 일정이 없으면 직원 홈은 이번 달을 보여 준다.
+  await p.getByLabel("체험할 상황").selectOption("setup");
+  await see("이번 달 근무 조건을 정해 주세요");
+  await p.getByLabel("체험 계정").selectOption("D");
+  await see("12월 근무표가 확정됐어요");
   // 초안을 표에서 고치면 저장 전까지 공개할 수 없다.
   await p.getByLabel("체험할 상황").selectOption("draft");
   await see("공개 전 근무표를 검토하세요");
@@ -181,6 +200,14 @@ async function check(width) {
   await p.keyboard.press("Escape");
   await see("초안 저장");
   assert.equal(await p.getByText("확정 및 공개").count(), 0);
+  // 저장하지 않은 초안은 확인 없이 버리지 않는다.
+  accept = false;
+  await click("이전 달");
+  await see("초안 저장");
+  await p.getByText("2026년 12월", { exact: true }).waitFor();
+  accept = true;
+  await click("이전 달");
+  await p.getByText("2026년 11월", { exact: true }).waitFor();
   await click("처음부터");
   await see("공개 전 근무표를 검토하세요");
   // 직원 캘린더에도 몰린 날짜가 보이고 최소 인원은 보이지 않는다.

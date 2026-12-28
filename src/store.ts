@@ -143,6 +143,15 @@ export async function load(m: string, who: string): Promise<State> {
       plan.off = {};
       plan.crowded = crowdedDays(plan);
     }
+    // 실제 DB(004)처럼 최소 인원과 다른 직원의 직책, 횟수를 보내지 않는다.
+    const visible: Partial<Plan> = plan;
+    delete visible.min;
+    delete visible.overrides;
+    delete visible.season;
+    delete visible.seasonMin;
+    plan.staff = plan.staff.map((e) =>
+      e.id === who ? e : ({ id: e.id, name: e.name } as Person),
+    );
     for (const id in plan.requests)
       if (id !== who)
         plan.requests[id] = {
@@ -154,6 +163,18 @@ export async function load(m: string, who: string): Promise<State> {
   // 체험용 관리자는 매니저 강민서를 겸한다.
   const admin = who === "admin";
   return { me: admin ? "A" : who, admin, team, plan };
+}
+// 홈은 다음 달을 보여 준다. 관리자가 이번 달을 아직 공개하지 않았거나
+// 직원의 다음 달 일정이 없으면 이번 달을 보여 준다.
+export async function loadHome(who: string) {
+  const next = homeMonth();
+  const state = await load(next, who);
+  if (!state.admin && state.plan) return { month: next, state };
+  const month = shift(next, -1);
+  const now = await load(month, who);
+  return now.plan && (!state.admin || now.plan.phase !== "published")
+    ? { month, state: now }
+    : { month: next, state };
 }
 export type Action =
   "conditions" | "open" | "close" | "request" | "draft" | "publish";

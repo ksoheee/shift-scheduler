@@ -117,7 +117,7 @@ function Table({
                   );
                 })}
                 <td className="total">
-                  {e.role === "part"
+                  {admin && e.role === "part"
                     ? "출 " + (days(x.month).length - off.length)
                     : "휴 " + off.length + (admin ? "/" + e.quota : "")}
                 </td>
@@ -143,18 +143,20 @@ function Table({
             })}
             <td />
           </tr>
-          <tr>
-            <th scope="row">매니저</th>
-            {shown.map((d) => {
-              const n = working(d).filter((e) => e.role === "manager").length;
-              return (
-                <td key={d} className={mark(d) + (n ? "" : "violation")}>
-                  {n}
-                </td>
-              );
-            })}
-            <td />
-          </tr>
+          {admin && (
+            <tr>
+              <th scope="row">매니저</th>
+              {shown.map((d) => {
+                const n = working(d).filter((e) => e.role === "manager").length;
+                return (
+                  <td key={d} className={mark(d) + (n ? "" : "violation")}>
+                    {n}
+                  </td>
+                );
+              })}
+              <td />
+            </tr>
+          )}
         </tfoot>
       </table>
     </div>
@@ -175,7 +177,9 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
     ws = weeks(m),
     { off, staff } = x;
   // 공개한 뒤에는 결과만 보여 준다.
-  const hot = x.phase === "published" ? [] : crowdedDays(x);
+  // 직원 응답에는 최소 인원이 없어 서버가 알려 준 날짜만 쓴다.
+  const hot =
+    x.phase === "published" ? [] : admin ? crowdedDays(x) : (x.crowded ?? []);
   const hotTag = (n: number) =>
     hot.includes(n) && (
       <small className="hotTag">
@@ -183,21 +187,20 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
         몰림
       </small>
     );
-  const progress = requestProgress(x).days;
-  const crowd = (n: number) => {
-    const row = progress.find((r) => r.day === n)!;
-    return (
-      `${row.count}명 신청` +
-      (admin
-        ? `, 휴무 가능 ${row.capacity}명` +
-          (row.manager ? ", 매니저 모두 신청" : "")
-        : "")
-    );
-  };
   const active = staff.filter((e) => !filter || filter === e.id);
   const requests = (e: Person) => x.requests[e.id]?.dates ?? [];
   const people = (n: number) =>
     staff.filter((e) => (has ? off[e.id] : requests(e))?.includes(n));
+  const crowd = (n: number) => {
+    const count =
+      staff.filter((e) => requests(e).includes(n)).length + "명 신청";
+    if (!admin) return count;
+    const row = requestProgress(x).days.find((r) => r.day === n)!;
+    return (
+      `${count}, 휴무 가능 ${row.capacity}명` +
+      (row.manager ? ", 매니저 모두 신청" : "")
+    );
+  };
   const all = staff.flatMap((e) => requests(e).map((n) => ({ e, n })));
   const missed = all.filter(({ e, n }) => !off[e.id]?.includes(n));
   const errors = admin && has ? issues(x, off) : [];

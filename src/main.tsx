@@ -15,7 +15,7 @@ import {
   resetDemo,
 } from "./store";
 import { Accounts, Login, Connect } from "./accounts";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   CalendarDays,
@@ -49,7 +49,16 @@ import {
   type RequestData,
   type Person,
 } from "./domain";
-import { db, local, load, save, today, type State, type Action } from "./store";
+import {
+  db,
+  local,
+  load,
+  loadHome,
+  save,
+  today,
+  type State,
+  type Action,
+} from "./store";
 import "@fontsource-variable/noto-sans-kr";
 import "./style.css";
 import "./admin.css";
@@ -92,25 +101,37 @@ function App() {
       if (event === "PASSWORD_RECOVERY") recover(true);
       if (event === "SIGNED_OUT") {
         recover(false);
-        set(null);
-        go(4);
+        reset();
       }
       user(s?.user.id || "");
     });
     return () => data.subscription.unsubscribe();
   }, []);
-  const [m, month] = useState(homeMonth);
+  // 고른 달이 없으면 홈의 달을 보여 준다.
+  const [picked, month] = useState("");
+  const [home, setHome] = useState(homeMonth);
+  const m = picked || home;
+  const unsaved = useRef(false);
   const [v, refresh] = useState(0);
   const [state, set] = useState<State | null>(null),
     [error, err] = useState("");
   const [selected, select] = useState(4);
+  const reset = () => {
+    set(null);
+    month("");
+    select(4);
+  };
+  const leave = () =>
+    !unsaved.current ||
+    confirm("저장하지 않은 변경 내용이 사라집니다. 계속할까요?");
+  const move = (n: number) => {
+    if (!leave()) return;
+    set(null);
+    month(shift(m, n));
+  };
   const go = (i: number) => {
-    // 홈은 항상 이번에 편성할 달만 보여 준다.
-    if (i === 4 && m !== homeMonth()) {
-      set(null);
-      month(homeMonth());
-    }
-    select(i);
+    if (i !== 4 || !picked || (unsaved.current && m === home)) return select(i);
+    if (leave()) reset();
   };
   const [busy, wait] = useState(false);
   const [date, setDate] = useState(today);
@@ -129,18 +150,24 @@ function App() {
   };
   useEffect(() => {
     let live = true;
+    const show = (s: State) => {
+      if (live) set(s);
+    };
     set(null);
     err("");
+    unsaved.current = false;
     if (who && !invite)
-      load(m, who)
-        .then((s) => {
-          if (live) set(s);
-        })
-        .catch((e) => live && err(e.message));
+      (picked
+        ? load(picked, who).then(show)
+        : loadHome(who).then(({ month, state }) => {
+            if (live) setHome(month);
+            show(state);
+          })
+      ).catch((e) => live && err(e.message));
     return () => {
       live = false;
     };
-  }, [who, m, v]);
+  }, [who, picked, v]);
   useEffect(() => {
     const fn = (e: StorageEvent) => {
       if (e.key === staffKey || !e.key) location.reload();
@@ -191,9 +218,8 @@ function App() {
                   disabled={busy}
                   value={who}
                   onChange={(e) => {
-                    set(null);
                     user(e.target.value);
-                    go(4);
+                    reset();
                   }}
                 >
                   <option value="admin">관리자 (강민서)</option>
@@ -302,10 +328,7 @@ function App() {
               <button
                 disabled={busy}
                 aria-label="이전 달"
-                onClick={() => {
-                  set(null);
-                  month(shift(m, -1));
-                }}
+                onClick={() => move(-1)}
               >
                 <ChevronLeft />
               </button>
@@ -315,15 +338,16 @@ function App() {
               <button
                 disabled={busy}
                 aria-label="다음 달"
-                onClick={() => {
-                  set(null);
-                  month(shift(m, 1));
-                }}
+                onClick={() => move(1)}
               >
                 <ChevronRight />
               </button>
             )}
-            <button disabled={busy} title="새로고침" onClick={reload}>
+            <button
+              disabled={busy}
+              title="새로고침"
+              onClick={() => leave() && reload()}
+            >
               <RefreshCw />
             </button>
           </div>
@@ -348,7 +372,15 @@ function App() {
             m={m}
             page={page}
             go={go}
-            refresh={reload}
+            home={home}
+            touch={() => {
+              unsaved.current = true;
+            }}
+            refresh={() => {
+              // 공개한 뒤에도 보던 달에 머문다.
+              month(m);
+              reload();
+            }}
             wait={wait}
             busy={busy}
           />
@@ -361,12 +393,24 @@ type Props = {
   state: State;
   m: string;
   page: number;
+  home: string;
   go: (i: number) => void;
+  touch: () => void;
   refresh: () => void;
   busy: boolean;
   wait: (b: boolean) => void;
 };
-function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
+function Workspace({
+  state,
+  m,
+  home,
+  page,
+  go,
+  touch,
+  refresh,
+  busy,
+  wait,
+}: Props) {
   const { admin, me } = state;
   const [team, setTeam] = useState(state.team);
   const [x, edit] = useState<Plan>(() => state.plan || initial(m, team));
@@ -390,6 +434,7 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
   const errors = admin && has ? issues(x, off) : [];
   const patch = (delta: Partial<Plan>) => {
     edit({ ...x, ...delta });
+    touch();
     say("");
   };
   const update = (e: Person, data: Partial<Person>) =>
@@ -409,7 +454,7 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
   const commit = async (action: Action, payload: unknown = {}) => {
     await save(x, me, action, payload);
     if (action === "draft") go(0);
-    if (action === "request" && !admin) go(m === homeMonth() ? 4 : 5);
+    if (action === "request" && !admin) go(m === home ? 4 : 5);
     refresh();
   };
   const [checked, setChecked] = useState<{
@@ -639,7 +684,10 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
           today={today()}
           editing={!admin}
           r={r}
-          set={request}
+          set={(r) => {
+            request(r);
+            touch();
+          }}
           submit={(r) => run(() => commit("request", r))}
         />
       ) : admin && tab === "requests" && !setup ? (

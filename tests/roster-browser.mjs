@@ -2,6 +2,8 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { sample } from "../src/domain.ts";
+import { example } from "../src/example.ts";
 
 // Serve only a fixture build in memory. No requests reach a live backend.
 const root = process.env.ROSTER_BUILD;
@@ -20,7 +22,8 @@ try {
       const team = [
         { id: "admin", role: "manager", name: "가상 관리자", quota: 4 },
       ];
-      let items = [];
+      let items = [],
+        unpublished = false;
       await page.route("**/*", async (route) => {
         const url = new URL(route.request().url());
         if (url.origin === "http://localhost:5298") {
@@ -30,6 +33,20 @@ try {
         }
         if (url.origin !== "https://haru.invalid") return route.abort();
         const method = url.pathname.split("/").pop();
+        // 004와 005를 적용한 DB의 직원 응답: 이번 달만 확정돼 있다.
+        const asked = route.request().postDataJSON()?.m;
+        const now = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" })
+          .format(new Date())
+          .slice(0, 7);
+        const { min, overrides, ...plan } = {
+          ...sample(),
+          ...structuredClone(example),
+          month: now,
+          phase: "published",
+        };
+        plan.staff = plan.staff.map((e) =>
+          e.id === "C" ? e : { id: e.id, name: e.name },
+        );
         const entry = {
           id: "fixture",
           name: "가상 직원",
@@ -49,15 +66,24 @@ try {
           },
           user,
           claim_membership: true,
-          calendar_read: { admin: true, me: user.id, team, plan: null },
+          calendar_read: {
+            admin: true,
+            me: user.id,
+            team,
+            plan:
+              unpublished && asked === now
+                ? { ...sample(), month: now, phase: "closed", off: {} }
+                : null,
+          },
+          logout: {},
           staff_status: items,
           issue_staff_link: { id: entry.id, token: "fixture" },
           disable_staff: null,
           staff_calendar_read: {
             admin: false,
-            me: "fixture",
+            me: "C",
             team: [],
-            plan: null,
+            plan: asked === now ? plan : null,
           },
         };
         return route.fulfill({ json: data[method] ?? null });
@@ -70,9 +96,12 @@ try {
       const click = (name) =>
         page.getByRole("button", { name, exact: true }).click();
       if (admin) {
-        await page.locator("input[name=email]").fill(user.email);
-        await page.locator("input[name=password]").fill("fixture-only");
-        await click("관리자 로그인");
+        const login = async () => {
+          await page.locator("input[name=email]").fill(user.email);
+          await page.locator("input[name=password]").fill("fixture-only");
+          await click("관리자 로그인");
+        };
+        await login();
         await click("직원 관리");
         const rows = page.locator(".staffrow");
         await page
@@ -95,8 +124,33 @@ try {
           await page.getByText(/차단 해제 및 발급/).waitFor();
           assert.equal(await rows.count(), 1);
           assert.match(await rows.first().innerText(), /월 휴무 6회/);
+          // 다시 로그인하면 보던 달이 아니라 홈의 달에서 시작한다.
+          const month = page.locator(".month b");
+          await click("홈");
+          await page.getByText("지금 할 일").waitFor();
+          const start = await month.innerText();
+          await click("근무표");
+          await click("이전 달");
+          await click("이전 달");
+          assert.notEqual(await month.innerText(), start);
+          await page.getByTitle("로그아웃").click();
+          await login();
+          await page.getByText("지금 할 일").waitFor();
+          assert.equal(await month.innerText(), start);
+          // 이번 달을 아직 공개하지 않았으면 홈은 이번 달을 보여 준다.
+          unpublished = true;
+          await page.getByTitle("새로고침").click();
+          await page.getByText("신청 내역 보기").waitFor();
+          assert.notEqual(await month.innerText(), start);
         }
       } else {
+        await page.getByText(/근무표가 확정됐어요/).waitFor();
+        await click("캘린더");
+        await page.locator(".cal").waitFor();
+        await click("표");
+        await click("월 전체");
+        assert.equal(await page.locator(".roster-table .violation").count(), 0);
+        await click("다음 달");
         await page.getByText(/등록된 근무 일정이 없습니다/).waitFor();
         assert.equal(
           await page.getByText("직원 관리", { exact: true }).count(),

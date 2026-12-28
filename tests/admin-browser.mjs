@@ -13,6 +13,7 @@ try {
   for (const width of [1360, 1160, 950, 761, 760, 390, 320]) {
     const p = await b.newPage({ viewport: { width, height: 900 } });
     p.setDefaultTimeout(4500);
+    p.on("dialog", (d) => d.accept());
     const click = (name) =>
       p.getByRole("button", { name, exact: true }).click();
     const fits = async () =>
