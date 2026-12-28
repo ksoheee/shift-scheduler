@@ -117,3 +117,22 @@ fieldset > .card.panel + .card.panel {
 .card > .split + .change-row {
   margin-top: 12px;
 }
+.staff-dialog textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+  line-height: 1.6;
+  resize: none;
+}
+.staff-dialog .done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #08765a;
+  font-weight: 700;
+}
+.staff-dialog .dialog-buttons button {
+  flex: 1;
+}

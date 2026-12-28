@@ -872,8 +872,10 @@ function Workspace({
         <Admins />
       ) : page === 2 && admin ? (
         <div className="card config">
-          {db && <StaffForm setup={setup} onAdd={(e) => roster(e, "add")} />}
-          <h2>이 달 참여 직원 {staff.length}명</h2>
+          <div className="split">
+            <h2>이 달 참여 직원 {staff.length}명</h2>
+            {db && <StaffForm setup={setup} onAdd={(e) => roster(e, "add")} />}
+          </div>
           <p>
             {setup
               ? "변경한 내용은 운영 설정에서 근무 조건 설정을 완료할 때 함께 저장됩니다."

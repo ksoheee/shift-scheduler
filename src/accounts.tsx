@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import {
   CalendarCheck2,
+  CircleCheck,
   UserPlus,
   Mail,
   LockKeyhole,
@@ -343,15 +344,24 @@ export function StaffForm({
   const usual = invite ? "manager" : "staff";
   const [job, choose] = useState<Person["role"]>(usual),
     [pending, wait] = useState(false),
-    [note, msg] = useState("");
-  const first = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    // 이어서 다음 직원을 입력할 수 있게 한다.
-    if (note && !pending) first.current?.focus();
-  }, [note, pending]);
+    [note, msg] = useState(""),
+    [copied, copy] = useState(""),
+    [done, finish] = useState<{ name: string; email: string }>();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const title = invite ? "관리자 초대" : "직원 등록";
+  const guide = `하루표 관리자로 초대했습니다.
+1. ${location.origin} 에 접속합니다.
+2. 관리자 가입을 누르고 ${done?.email} 로 가입합니다.
+3. 메일로 온 인증 링크를 누른 뒤 로그인합니다.`;
+  function clear() {
+    finish(undefined);
+    msg("");
+    copy("");
+  }
   async function add(form: HTMLFormElement) {
     if (pending) return;
     const fields = new FormData(form);
+    const email = String(fields.get("email") ?? "").trim();
     const person = {
       name: String(fields.get("name")).trim(),
       role: job,
@@ -364,96 +374,175 @@ export function StaffForm({
       const r = invite
         ? await db!.rpc("invite_admin", {
             ...entry,
-            address: String(fields.get("email")),
+            address: email,
           })
         : await db!.rpc("add_staff", entry);
       if (r.error) return msg(failure(r.error));
       onAdd({ ...person, id: r.data });
-      form.reset();
       choose(usual);
-      msg(person.name + (invite ? "님을 초대했습니다." : "님을 등록했습니다."));
+      finish({ name: person.name, email });
     } catch {
-      msg("등록 결과를 확인하지 못했습니다. 새로고침해 명단을 확인하세요.");
+      msg("결과를 확인하지 못했습니다. 새로고침해 명단을 확인하세요.");
     } finally {
       wait(false);
     }
   }
   return (
-    <section className="accounts">
-      <h2>{invite ? "관리자 초대" : "직원 등록"}</h2>
-      <p>
-        {invite
-          ? `초대 메일은 자동으로 가지 않습니다. 초대한 뒤 ${location.host} 에서 관리자 가입을 누르고 같은 이메일로 가입하라고 알려 주세요.`
-          : setup
-            ? "등록하면 이번 달 근무에 바로 참여합니다. 링크와 QR은 모두 등록한 뒤에 발급해도 됩니다."
-            : "신청을 받기 시작한 달의 참여 직원은 바뀌지 않습니다. 새 직원은 다음 달부터 참여할 수 있습니다."}
-      </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void add(e.currentTarget);
-        }}
+    <>
+      <button className="primary" onClick={() => dialog.current?.showModal()}>
+        <UserPlus />
+        {title}
+      </button>
+      <dialog
+        ref={dialog}
+        className="staff-dialog"
+        aria-label={title}
+        onClose={clear}
       >
-        <fieldset className="fields" disabled={pending}>
-          <label>
-            이름
-            <input
-              ref={first}
-              required
-              name="name"
-              maxLength={50}
-              placeholder="이름"
-            />
-          </label>
-          <label>
-            직책
-            <select
-              value={job}
-              onChange={(e) => choose(e.target.value as Person["role"])}
-            >
-              {Object.entries(roleNames).map(([id, n]) => (
-                <option key={id} value={id}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {job === "part" ? "주 출근" : "월 휴무"}
-            <input
-              key={job}
-              name="quota"
-              required
-              type="number"
-              min={0}
-              max={job === "part" ? 7 : 31}
-              defaultValue={job === "manager" ? 4 : job === "part" ? 3 : 8}
-            />
-          </label>
-          {invite && (
-            <label>
-              이메일
-              <input
-                required
-                name="email"
-                type="email"
-                maxLength={254}
-                placeholder="name@example.com"
-              />
-            </label>
-          )}
-          <button className="primary">
-            <UserPlus />
-            {invite ? "초대" : "등록"}
+        <div className="split">
+          <h2>{done ? (invite ? "초대 완료" : "등록 완료") : title}</h2>
+          <button aria-label="닫기" onClick={() => dialog.current?.close()}>
+            <X />
           </button>
-        </fieldset>
-      </form>
-      {note && (
-        <p className="note" role="status">
-          {note}
-        </p>
-      )}
-    </section>
+        </div>
+        {done ? (
+          <>
+            <p className="done" role="status">
+              <CircleCheck />
+              {done.name}님을 {invite ? "초대했습니다." : "등록했습니다."}
+            </p>
+            {invite ? (
+              <>
+                <p>
+                  <b>아직 메일은 가지 않았습니다.</b> 아래 안내를 직접 보내
+                  주세요. 인증 메일은 이 이메일로 가입할 때 갑니다.
+                </p>
+                <textarea
+                  aria-label="보낼 안내"
+                  readOnly
+                  rows={6}
+                  value={guide}
+                  onFocus={(e) => e.target.select()}
+                />
+                {copied && <p role="status">{copied}</p>}
+              </>
+            ) : (
+              <p>
+                {setup
+                  ? "이번 달 근무에 바로 참여합니다."
+                  : "다음 달부터 참여할 수 있습니다."}{" "}
+                접속 링크는 링크와 QR에서 발급하세요.
+              </p>
+            )}
+            <div className="dialog-buttons">
+              {invite ? (
+                <button
+                  className="outline"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(guide);
+                      copy("안내를 복사했습니다.");
+                    } catch {
+                      copy("안내 글을 눌러 직접 복사하세요.");
+                    }
+                  }}
+                >
+                  안내 복사
+                </button>
+              ) : (
+                <button className="outline" onClick={clear}>
+                  한 명 더 등록
+                </button>
+              )}
+              <button
+                autoFocus
+                className="primary"
+                onClick={() => dialog.current?.close()}
+              >
+                완료
+              </button>
+            </div>
+          </>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void add(e.currentTarget);
+            }}
+          >
+            <p>
+              {invite
+                ? "가입할 수 있는 이메일을 등록합니다. 메일은 자동으로 가지 않습니다."
+                : setup
+                  ? "등록하면 이번 달 근무에 바로 참여합니다."
+                  : "이미 신청을 받기 시작한 달에는 들어가지 않고, 다음 달부터 참여할 수 있습니다."}
+            </p>
+            <fieldset disabled={pending}>
+              <label>
+                이름
+                <input
+                  autoFocus
+                  required
+                  name="name"
+                  maxLength={50}
+                  placeholder="이름"
+                />
+              </label>
+              {invite && (
+                <label>
+                  이메일
+                  <input
+                    required
+                    name="email"
+                    type="email"
+                    maxLength={254}
+                    placeholder="name@example.com"
+                  />
+                </label>
+              )}
+              <label>
+                직책
+                <select
+                  value={job}
+                  onChange={(e) => choose(e.target.value as Person["role"])}
+                >
+                  {Object.entries(roleNames).map(([id, n]) => (
+                    <option key={id} value={id}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {job === "part" ? "주 출근 횟수" : "월 휴무 횟수"}
+                <input
+                  key={job}
+                  name="quota"
+                  required
+                  type="number"
+                  min={0}
+                  max={job === "part" ? 7 : 31}
+                  defaultValue={job === "manager" ? 4 : job === "part" ? 3 : 8}
+                />
+              </label>
+              {note && <p role="alert">{note}</p>}
+              <div className="dialog-buttons">
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => dialog.current?.close()}
+                >
+                  취소
+                </button>
+                <button className="primary">
+                  {pending ? "저장 중…" : invite ? "초대하기" : "등록하기"}
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        )}
+      </dialog>
+    </>
   );
 }
 
@@ -481,8 +570,13 @@ export function Admins() {
   }
   return (
     <div className="card config">
-      <StaffForm invite onAdd={() => void read()} />
-      <h2>관리자 목록</h2>
+      <div className="split">
+        <h2>관리자 명단</h2>
+        <StaffForm invite onAdd={() => void read()} />
+      </div>
+      <p>
+        초대한 사람이 같은 이메일로 관리자 가입을 하면 가입 완료로 바뀝니다.
+      </p>
       {note && (
         <p className="note" role="status">
           {note}

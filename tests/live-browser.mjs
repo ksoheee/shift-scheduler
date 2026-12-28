@@ -126,6 +126,7 @@ async function admin() {
   assert.equal(server.most, 2);
   // 직원이 신청하면 새로고침 없이 보이고, 입력하던 이름은 남는다.
   await click("직원 관리");
+  await click("직원 등록");
   await p.getByPlaceholder("이름", { exact: true }).fill("쓰던 이름");
   submit("B", [3]);
   await p.waitForTimeout(6000);
@@ -133,6 +134,7 @@ async function admin() {
     await p.getByPlaceholder("이름", { exact: true }).inputValue(),
     "쓰던 이름",
   );
+  await click("취소");
   await click("홈");
   await p.getByText("미신청 7명").waitFor();
   assert.equal(await p.getByText("미신청자 알림").count(), 0);
@@ -202,9 +204,35 @@ async function operator() {
   await click("직원 관리");
   await click("관리자");
   await p.getByText("아직 초대한 관리자가 없습니다.").waitFor();
+  assert.equal(await p.getByLabel("이메일").isVisible(), false);
+  await click("관리자 초대");
   await p.getByPlaceholder("이름", { exact: true }).fill("가상 점장");
   await p.getByLabel("이메일").fill("boss@example.org");
-  await click("초대");
+  // 실패하면 창과 입력이 남는다.
+  await p.route(
+    "**/rpc/invite_admin",
+    (route) =>
+      route.fulfill({
+        status: 400,
+        json: { code: "P0001", message: "이미 초대한 이메일입니다." },
+      }),
+    { times: 1 },
+  );
+  await click("초대하기");
+  await p.locator("dialog[open] [role=alert]").waitFor();
+  assert.equal(await p.getByLabel("이메일").inputValue(), "boss@example.org");
+  await click("초대하기");
+  // 완료와 다음 할 일이 창에 바로 보인다.
+  await p.getByText("가상 점장님을 초대했습니다.").waitFor();
+  await p.getByText("아직 메일은 가지 않았습니다.").waitFor();
+  assert.match(
+    await p.getByLabel("보낼 안내").inputValue(),
+    /관리자 가입을 누르고 boss@example\.org 로 가입/,
+  );
+  await fits();
+  if (process.env.DONE_SHOT)
+    await p.screenshot({ path: process.env.DONE_SHOT });
+  await click("완료");
   await p.getByText("boss@example.org, 가입 대기").waitFor();
   assert.equal(server.invites[0].name, "가상 점장");
   await fits();
