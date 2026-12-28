@@ -195,6 +195,7 @@ async function operator() {
   assert.deepEqual(await p.locator(".nav button").allTextContents(), [
     "홈",
     "근무표",
+    "변경 요청",
     "직원 관리",
     "운영 설정",
   ]);

@@ -8,8 +8,31 @@ export type RequestData = {
   dates: number[];
   pref: number[];
   notes: Record<number, string>;
+  // 직원이 꼭 쉬어야 한다고 표시한 날. 관리자가 확정해야 고정된다.
+  must?: number[];
 };
 export type Off = Record<string, number[]>;
+// from의 휴무일 give와 to의 휴무일 take를 맞바꾼다.
+export type Swap = {
+  id: string;
+  from: string;
+  to: string;
+  give: number;
+  take: number;
+  memo?: string;
+  status: "wait" | "ok" | "no";
+  reason?: string;
+  at: string;
+  done?: string;
+};
+export type Urgent = {
+  at: string;
+  day: number;
+  absent?: string;
+  charged?: boolean;
+  cover?: string;
+  reason?: string;
+};
 export type Plan = {
   month: string;
   version: number;
@@ -24,6 +47,16 @@ export type Plan = {
   // 직원에게는 최소 인원 대신 계산된 날짜만 온다.
   crowded?: number[];
   off: Off;
+  // 관리자가 고정한 휴무일
+  fixed?: Off;
+  // 월 휴무에서 차감하지 않는 결근
+  absent?: Off;
+  swaps?: Swap[];
+  changes?: Urgent[];
+  // 교환은 두 휴무일 중 빠른 날의 며칠 전까지 받는다.
+  swapDays?: number;
+  // 인원이 부족한 채 공개한 이유
+  exception?: string;
   start: string;
   end: string;
 };
@@ -126,6 +159,21 @@ export function shortDate(date: string) {
 }
 export const needed = (x: Plan, d: number) =>
   x.mandatory.includes(d) ? x.staff.length : (x.overrides[d] ?? x.min);
+export const fixedDays = (x: Plan, id: string) =>
+  (x.fixed?.[id] ?? []).filter(
+    (d) =>
+      x.requests[id]?.dates.includes(d) &&
+      x.requests[id].must?.includes(d) &&
+      !x.mandatory.includes(d),
+  );
+// 고정한 휴무가 많은 날은 최소 인원보다 적어도 편성한다.
+export const reachable = (x: Plan, d: number) =>
+  Math.min(
+    needed(x, d),
+    x.staff.filter((e) => !fixedDays(x, e.id).includes(d)).length,
+  );
+export const isAway = (x: Plan, id: string, d: number) =>
+  !!x.off[id]?.includes(d) || !!x.absent?.[id]?.includes(d);
 export const quotaOff = (x: Plan, e: Person) =>
   e.role === "part"
     ? weeks(x.month).reduce(
@@ -133,9 +181,9 @@ export const quotaOff = (x: Plan, e: Person) =>
         0,
       )
     : e.quota;
-export function supply(x: Plan) {
+export function supply(x: Plan, need = needed) {
   return (
-    days(x.month).reduce((n, d) => n + x.staff.length - needed(x, d), 0) -
+    days(x.month).reduce((n, d) => n + x.staff.length - need(x, d), 0) -
     x.staff.reduce((n, e) => n + quotaOff(x, e), 0)
   );
 }
@@ -164,7 +212,20 @@ export function conflicts(x: Plan) {
     return on.length < needed(x, d);
   });
 }
+export const shortDays = (x: Plan, off: Off, need = needed) =>
+  days(x.month).filter(
+    (d) =>
+      x.staff.filter(
+        (e) => !off[e.id]?.includes(d) && !x.absent?.[e.id]?.includes(d),
+      ).length < need(x, d),
+  );
 export function issues(x: Plan, off: Off) {
+  const out = quotaIssues(x, off);
+  if (x.staff.some((e) => !Array.isArray(off[e.id]))) return out;
+  return [...out, ...shortDays(x, off).map((d) => d + "일 근무 인원 부족")];
+}
+// 사유를 적어도 공개할 수 없는 오류
+export function quotaIssues(x: Plan, off: Off) {
   const ds = days(x.month),
     out: string[] = [];
   if (Object.keys(off).some((id) => !x.staff.some((e) => e.id === id)))
@@ -189,12 +250,124 @@ export function issues(x: Plan, off: Off) {
     } else if (r.length !== e.quota)
       out.push(e.name + " 휴무 " + r.length + "/" + e.quota + "일");
   }
-  if (x.staff.some((e) => !Array.isArray(off[e.id]))) return out;
-  for (const d of ds) {
-    const on = x.staff.filter((e) => !off[e.id].includes(d));
-    if (on.length < needed(x, d)) out.push(d + "일 근무 인원 부족");
-  }
   return out;
+}
+export const swapDays = (x: Plan) => x.swapDays ?? 3;
+export function swapOpen(x: Plan, d: number, today: string) {
+  const last = new Date(datestr(x.month, d) + "T00:00:00Z");
+  last.setUTCDate(last.getUTCDate() - swapDays(x));
+  return today <= last.toISOString().slice(0, 10);
+}
+export const swapFits = (
+  x: Plan,
+  s: Pick<Swap, "from" | "to" | "give" | "take">,
+) =>
+  s.from !== s.to &&
+  s.give !== s.take &&
+  !!x.off[s.from]?.includes(s.give) &&
+  !!x.off[s.to]?.includes(s.take) &&
+  !isAway(x, s.to, s.give) &&
+  !isAway(x, s.from, s.take);
+const withDay = (a: number[] = [], d: number, on: boolean) =>
+  [...a.filter((n) => n !== d), ...(on ? [d] : [])].sort((a, b) => a - b);
+export const swapped = (x: Plan, s: Swap): Off => ({
+  ...x.off,
+  [s.from]: withDay(withDay(x.off[s.from], s.give, false), s.take, true),
+  [s.to]: withDay(withDay(x.off[s.to], s.take, false), s.give, true),
+});
+export function urgent(x: Plan, u: Urgent): Pick<Plan, "off" | "absent"> {
+  const off = { ...x.off },
+    absent = { ...x.absent };
+  if (u.absent) {
+    const target = u.charged ? off : absent;
+    target[u.absent] = withDay(target[u.absent], u.day, true);
+  }
+  if (u.cover)
+    for (const target of [off, absent])
+      target[u.cover] = withDay(target[u.cover], u.day, false);
+  return { off, absent };
+}
+export type ChangeAction = "fix" | "swap" | "decide" | "urgent";
+// 체험용. 실제 규칙은 supabase/009.sql의 change_as에 같은 내용으로 있다.
+export function change(
+  x: Plan,
+  me: string,
+  action: ChangeAction,
+  payload: any,
+  today: string,
+): Partial<Plan> {
+  if (action === "fix") {
+    const { employee, day, on } = payload;
+    if (!["open", "closed", "draft"].includes(x.phase))
+      throw Error("공개한 근무표에는 휴무를 고정할 수 없습니다.");
+    if (
+      on &&
+      (!x.requests[employee]?.must?.includes(day) || x.mandatory.includes(day))
+    )
+      throw Error("직원이 꼭 쉬어야 한다고 표시한 날만 고정할 수 있습니다.");
+    return {
+      fixed: {
+        ...x.fixed,
+        [employee]: withDay(x.fixed?.[employee], day, on),
+      },
+    };
+  }
+  if (x.phase !== "published")
+    throw Error("근무표를 확정한 뒤에 바꿀 수 있습니다.");
+  const swaps = x.swaps ?? [];
+  if (action === "swap") {
+    const s = { ...payload, from: me } as Swap;
+    if (!swapFits(x, s))
+      throw Error("근무표가 바뀌었습니다. 교환할 날짜를 다시 확인하세요.");
+    if (!swapOpen(x, Math.min(s.give, s.take), today))
+      throw Error("교환 요청 마감이 지났습니다. 관리자에게 문의하세요.");
+    if (
+      swaps.some(
+        (o) => o.status === "wait" && o.from === me && o.give === s.give,
+      )
+    )
+      throw Error("이 휴무일은 이미 교환을 요청했습니다.");
+    return {
+      swaps: [
+        ...swaps,
+        { ...s, id: crypto.randomUUID(), status: "wait", at: today },
+      ],
+    };
+  }
+  if (action === "decide") {
+    const s = swaps.find((o) => o.id === payload.id && o.status === "wait");
+    if (!s) throw Error("이미 처리한 요청입니다.");
+    if (payload.ok && !swapFits(x, s))
+      throw Error(
+        "근무표가 바뀌어 승인할 수 없습니다. 사유를 적어 반려하세요.",
+      );
+    if (payload.ok && datestr(x.month, Math.min(s.give, s.take)) < today)
+      throw Error("이미 지난 날짜는 교환할 수 없습니다.");
+    if (!payload.ok && !payload.reason?.trim())
+      throw Error("반려 사유를 입력하세요.");
+    const done: Swap = {
+      ...s,
+      status: payload.ok ? "ok" : "no",
+      done: today,
+      ...(payload.ok ? {} : { reason: payload.reason.trim() }),
+    };
+    return {
+      swaps: swaps.map((o) => (o === s ? done : o)),
+      ...(payload.ok ? { off: swapped(x, s) } : {}),
+    };
+  }
+  const u = payload as Urgent;
+  if (!u.reason?.trim()) throw Error("변경 사유를 입력하세요.");
+  if (
+    (!u.absent && !u.cover) ||
+    (u.absent && isAway(x, u.absent, u.day)) ||
+    (u.cover && !isAway(x, u.cover, u.day))
+  )
+    throw Error("근무표가 바뀌었습니다. 날짜와 직원을 다시 확인하세요.");
+  return {
+    ...urgent(x, u),
+    changes: [...(x.changes ?? []), { ...u, at: today }],
+  };
 }
 export function solverInput(x: Plan, pre = false) {
   const date = (d: number) => datestr(x.month, d);
@@ -205,13 +378,18 @@ export function solverInput(x: Plan, pre = false) {
       ...(role === "part" ? { weekly: quota } : { off: quota }),
     })),
     daily_requirements: Object.fromEntries(
-      days(x.month).map((d) => [date(d), needed(x, d)]),
+      days(x.month).map((d) => [date(d), pre ? needed(x, d) : reachable(x, d)]),
     ),
     mandatory_work_dates: x.mandatory.map(date),
     preferred_weekdays: pre
       ? {}
       : Object.fromEntries(
           x.staff.map((e) => [e.id, x.requests[e.id]?.pref || []]),
+        ),
+    fixed_days_off: pre
+      ? []
+      : x.staff.flatMap((e) =>
+          fixedDays(x, e.id).map((d) => ({ id: e.id, date: date(d) })),
         ),
     day_off_requests: pre
       ? []
@@ -225,7 +403,7 @@ export function solverInput(x: Plan, pre = false) {
 }
 export function solve(x: Plan, pre = false): Promise<Off> {
   return new Promise((resolve, reject) => {
-    const margin = supply(x);
+    const margin = supply(x, pre ? needed : reachable);
     if (margin < 0)
       return reject(
         Error(
@@ -252,7 +430,7 @@ export function solve(x: Plan, pre = false): Promise<Off> {
       if (data.state === "INFEASIBLE")
         return reject(
           new Infeasible(
-            "편성 불가. 최소 인원과 휴무 횟수, 주별 출근 목표, 전원 출근일을 확인하세요.",
+            "편성 불가. 최소 인원과 휴무 횟수, 주별 출근 목표, 전원 출근일, 고정한 휴무를 확인하세요.",
           ),
         );
       if (!data.rows || (!pre && data.state !== "OPTIMAL"))
@@ -279,7 +457,12 @@ export function solve(x: Plan, pre = false): Promise<Off> {
           ),
         ]),
       );
-      const violations = issues(x, off);
+      const violations = [
+        ...quotaIssues(x, off),
+        ...shortDays(x, off, pre ? needed : reachable).map(
+          (d) => d + "일 근무 인원 부족",
+        ),
+      ];
       if (violations.length) return reject(Error(violations.join(", ")));
       resolve(off);
     };
@@ -367,9 +550,10 @@ export function preflight(x: Plan) {
         e.quota < 0 ||
         e.quota > (e.role === "part" ? 7 : n),
     ) ||
-    [x.min, ...Object.values(x.overrides)].some(
+    [x.min, swapDays(x), ...Object.values(x.overrides)].some(
       (v) => !Number.isInteger(v) || v < 1,
-    );
+    ) ||
+    swapDays(x) > 28;
   const required = ds.reduce((sum, d) => sum + needed(x, d), 0);
   const available = x.staff.reduce((sum, e) => sum + n - quotaOff(x, e), 0);
   const margin = available - required;
@@ -410,7 +594,7 @@ export function preflight(x: Plan) {
       ? "infeasible"
       : "necessary";
   const message = invalid
-    ? "입력 오류. 신청 기간, 참여 직원, 인원, 횟수를 확인하세요."
+    ? "입력 오류. 신청 기간, 교환 마감, 참여 직원, 인원, 횟수를 확인하세요."
     : state === "infeasible"
       ? "편성 불가. 아래 조건을 조정하세요."
       : "기본 조건 통과. 사전 검증으로 실제 편성 가능 여부를 확인하세요.";

@@ -18,6 +18,7 @@ import {
   preflight,
   roleNames,
   shortDate,
+  swapDays,
   type checkResult,
   type Plan,
 } from "./domain";
@@ -161,6 +162,22 @@ export function Conditions({
               />
             </label>
           </div>
+        </section>
+        <section className="card">
+          <h2>휴무 교환 마감</h2>
+          <div className="count-line">
+            휴무일{" "}
+            <Counter
+              label="교환 마감"
+              value={swapDays(x)}
+              set={(n) => patch({ swapDays: n })}
+            />
+            일 전까지 요청
+          </div>
+          <small>
+            근무표를 확정한 뒤 직원끼리 휴무일을 바꿀 때 적용해요. 마감이 지나면
+            관리자가 긴급 수정으로 바꿀 수 있어요.
+          </small>
         </section>
         <section className="card">
           <div className="condition-title">
@@ -415,6 +432,12 @@ function Summary({ plan: x, edit }: { plan: Plan; edit: () => void }) {
             <b>
               {shortDate(x.start)} ~ {shortDate(x.end)}
             </b>
+          </dd>
+        </div>
+        <div>
+          <dt>휴무 교환 마감</dt>
+          <dd>
+            <b>휴무일 {swapDays(x)}일 전까지</b>
           </dd>
         </div>
         <div>

@@ -269,8 +269,8 @@
   font-size: 11px;
   font-weight: 700;
 }
-.day-grid [aria-pressed="true"] b,
-.day-grid [aria-pressed="true"] span {
+.day-grid button[aria-pressed="true"] b,
+.day-grid button[aria-pressed="true"] span {
   color: white;
 }
 .request-flow .flow-buttons {

@@ -6,6 +6,7 @@ type Input = {
   mandatory_work_dates: string[];
   preferred_weekdays: Record<string, number[]>;
   day_off_requests: { id: string; date: string }[];
+  fixed_days_off: { id: string; date: string }[];
 };
 function gcd(a: number, b: number): number {
   return b ? gcd(b, a % b) : a;
@@ -37,6 +38,7 @@ async function optimize(x: Input, seed: number) {
       : E.length - x.daily_requirements[d];
     m.addLinearConstraint(sum(E.map((e) => a[e.id][d])), 0, cap);
   }
+  for (const f of x.fixed_days_off) m.addEquality(a[f.id][f.date], 1);
   const dev: LinearExprLike[] = [],
     pref: LinearExprLike[] = [],
     req: LinearExprLike[][] = [];
@@ -72,7 +74,8 @@ async function optimize(x: Input, seed: number) {
     ].sort();
     if (ds.length) req.push(ds.map((d) => v[d]));
   }
-  const goals: LinearExprLike[] = [sum(dev)];
+  // 신청 날짜를 먼저 넣고 남은 휴무를 주마다 고르게 나눈다.
+  const goals: LinearExprLike[] = [];
   if (req.length) {
     goals.push(term(sum(req.flat()), -1));
     const scale = req.reduce((s, g) => (s / gcd(s, g.length)) * g.length, 1);
@@ -85,6 +88,7 @@ async function optimize(x: Input, seed: number) {
       );
     goals.push(term(floor, -1));
   }
+  goals.push(sum(dev));
   if (pref.length) goals.push(term(sum(pref), -1));
   let rows,
     stages = 0;

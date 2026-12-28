@@ -1,0 +1,104 @@
+.swap-form form {
+  display: grid;
+  gap: 14px;
+}
+.swap-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.swap-form label select,
+.swap-form label input:not([type="checkbox"]),
+.staff-dialog label select,
+.staff-dialog label input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+}
+.swap-form .agree,
+.reason .must-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.swap-text {
+  display: grid;
+  gap: 6px;
+}
+.swap-text div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.swap-form .swap-text {
+  padding: 12px;
+  border-radius: 12px;
+  background: #eef4ff;
+}
+.change-row {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.change-row small {
+  color: var(--muted);
+}
+.other-month {
+  width: 100%;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+  text-align: left;
+  color: var(--blue);
+  font-weight: 600;
+}
+.nav em {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 9px;
+  background: var(--blue);
+  color: white;
+  font-size: 11px;
+  font-style: normal;
+}
+.pin-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.pin-row button {
+  margin-left: auto;
+}
+.pin-row .warn {
+  width: 100%;
+}
+.must-check {
+  white-space: nowrap;
+  font-size: 13px;
+}
+.roster-table .gone {
+  color: #a34510;
+  background: #fff3e4;
+}
+@media (max-width: 380px) {
+  .nav {
+    gap: 2px;
+  }
+  .nav button {
+    padding-inline: 1px;
+    font-size: 11px;
+  }
+}
+.request-flow .reason {
+  flex-wrap: wrap;
+}
+.request-flow .reason > input {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+fieldset > .card.panel + .card.panel {
+  margin-top: 16px;
+}

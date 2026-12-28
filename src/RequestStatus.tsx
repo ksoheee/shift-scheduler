@@ -3,6 +3,7 @@ import { TriangleAlert, X } from "lucide-react";
 import {
   days,
   dow,
+  fixedDays,
   needed,
   roleNames,
   shortDate,
@@ -24,8 +25,15 @@ type Props = {
   progress: ReturnType<typeof requestProgress>;
   actions: ReactNode;
   noReason: string;
+  fix?: (employee: string, day: number, on: boolean) => void;
 };
-export function RequestStatus({ plan: x, progress, actions, noReason }: Props) {
+export function RequestStatus({
+  plan: x,
+  progress,
+  actions,
+  noReason,
+  fix,
+}: Props) {
   const [day, select] = useState<number | null>(null);
   const [who, person] = useState<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -42,6 +50,11 @@ export function RequestStatus({ plan: x, progress, actions, noReason }: Props) {
     show(null);
     person(id);
   }
+  const pins = x.staff.flatMap((p) =>
+    (x.requests[p.id]?.must ?? [])
+      .filter((d) => !x.mandatory.includes(d))
+      .map((d) => ({ p, d, on: fixedDays(x, p.id).includes(d) })),
+  );
   const chosen = x.staff.find((p) => p.id === who);
   const count = (
     <h2>
@@ -98,6 +111,48 @@ export function RequestStatus({ plan: x, progress, actions, noReason }: Props) {
               <b>+{r.excess}명</b>
             </button>
           ))}
+        </section>
+      )}
+      {!!pins.length && (
+        <section className="card panel">
+          <h2>꼭 쉬어야 한다고 표시한 날</h2>
+          <p>
+            고정하면 자동 편성이 반드시 휴무로 넣고, 나머지 휴무를 월 횟수에
+            맞춰 정합니다.
+          </p>
+          {pins.map(({ p, d, on }) => {
+            const left =
+              x.staff.length -
+              pins.filter((o) => o.d === d && (o.on || o.p === p)).length;
+            return (
+              <div className="pin-row" key={p.id + d}>
+                <b>
+                  {p.name} {dateLabel(x.month, d)}
+                </b>
+                <span>{x.requests[p.id].notes[d] || noReason}</span>
+                {fix ? (
+                  <button
+                    className={on ? "outline" : "primary"}
+                    aria-label={`${p.name} ${d}일 ${on ? "고정 해제" : "고정"}`}
+                    onClick={() => fix(p.id, d, !on)}
+                  >
+                    {on ? "고정 해제" : "고정"}
+                  </button>
+                ) : (
+                  on && <strong>고정됨</strong>
+                )}
+                {left < needed(x, d) && (
+                  <p className="warn">
+                    {on ? "" : "고정하면 "}
+                    근무 {left}명으로 최소 {needed(x, d)}명보다 적습니다.
+                  </p>
+                )}
+              </div>
+            );
+          })}
+          {fix && x.phase === "draft" && (
+            <p>고정을 바꾼 뒤에는 근무표에서 다시 편성을 눌러 주세요.</p>
+          )}
         </section>
       )}
       <div className="intake-caption">

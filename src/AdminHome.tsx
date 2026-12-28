@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarDays, Users } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, CalendarDays, Users } from "lucide-react";
 import { shortDate, workflow, type Plan } from "./domain";
 
 export function AdminHome({
@@ -6,11 +6,13 @@ export function AdminHome({
   today,
   go,
   schedule,
+  waiting,
 }: {
   plan: Plan;
   today: string;
   go: (page: number) => void;
   schedule: () => void;
+  waiting: number;
 }) {
   const current = workflow(plan, today);
   const missing = plan.staff.filter((p) => !plan.requests[p.id]);
@@ -66,6 +68,13 @@ export function AdminHome({
         </p>
       )}
       <div className="home-links">
+        {!!waiting && (
+          <button onClick={() => go(6)}>
+            <ArrowLeftRight />
+            처리할 교환 요청 {waiting}건
+            <ArrowRight />
+          </button>
+        )}
         <button onClick={() => go(2)}>
           <Users />
           참여 직원 {plan.staff.length}명<ArrowRight />

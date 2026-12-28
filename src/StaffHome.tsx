@@ -1,6 +1,7 @@
 import { ArrowRight, CalendarDays } from "lucide-react";
 import { dow, empty, shortDate, workflow, type Plan } from "./domain";
 import { quotaText } from "./StaffRow";
+import { StaffSwaps } from "./Changes";
 
 const weekdays = " 월화수목금토일";
 type Props = { plan: Plan; me: string; today: string; go: (i: number) => void };
@@ -104,7 +105,13 @@ export function StaffHome({ plan, me, today, go }: Props) {
   );
 }
 
-export function MyRequests({ plan, me, today, go }: Props) {
+export function MyRequests({
+  plan,
+  me,
+  today,
+  go,
+  swap,
+}: Props & { swap: Parameters<typeof StaffSwaps>[0]["submit"] }) {
   const { sent, request } = mine({ plan, me });
   const open = workflow(plan, today).key === "open";
   return (
@@ -128,10 +135,7 @@ export function MyRequests({ plan, me, today, go }: Props) {
           </button>
         )}
       </section>
-      <section className="card panel">
-        <h2>근무 교환</h2>
-        <p>교환 신청 기능은 준비 중입니다.</p>
-      </section>
+      <StaffSwaps plan={plan} me={me} today={today} submit={swap} />
     </>
   );
 }

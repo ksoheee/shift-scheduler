@@ -32,6 +32,8 @@ import {
   ArrowRight,
   Plus,
   House,
+  ArrowLeftRight,
+  X,
 } from "lucide-react";
 import {
   shift,
@@ -41,7 +43,9 @@ import {
   preflight,
   checkResult,
   changeRoster,
-  issues,
+  needed,
+  quotaIssues,
+  shortDays,
   solve,
   empty,
   requestProgress,
@@ -64,6 +68,7 @@ import "@fontsource-variable/noto-sans-kr";
 import "./style.css";
 import "./admin.css";
 import { RequestStatus } from "./RequestStatus";
+import { ChangeRequests } from "./Changes";
 const stages = {
   setup: "설정 중",
   open: "신청 접수",
@@ -71,8 +76,16 @@ const stages = {
   draft: "검토 중",
   published: "공개 완료",
 };
-// 화면 번호: 0 근무표(직원 캘린더), 1 휴무 신청, 2 직원 관리, 3 운영 설정, 4 홈, 5 내 요청
-const tabs = ["근무표", "휴무 신청", "직원 관리", "운영 설정", "홈", "내 요청"];
+// 화면 번호: 0 근무표(직원 캘린더), 1 휴무 신청, 2 직원 관리, 3 운영 설정, 4 홈, 5 내 요청, 6 변경 요청
+const tabs = [
+  "근무표",
+  "휴무 신청",
+  "직원 관리",
+  "운영 설정",
+  "홈",
+  "내 요청",
+  "변경 요청",
+];
 const icons = [
   CalendarDays,
   ClipboardList,
@@ -80,6 +93,7 @@ const icons = [
   Settings2,
   House,
   ClipboardList,
+  ArrowLeftRight,
 ];
 const nameMonth = (m: string) =>
   m.slice(0, 4) + "년 " + Number(m.slice(5)) + "월";
@@ -281,12 +295,16 @@ function App() {
   const admin = state?.admin,
     team = state?.team || [];
   const menus = state?.operator
-    ? [4, 0, 2, 3]
+    ? [4, 0, 6, 2, 3]
     : admin
-      ? [4, 0, 2, 3, 1]
+      ? [4, 0, 6, 2, 3, 1]
       : [4, 0, 5];
   const page =
     state && !(admin ? menus : [...menus, 1]).includes(selected) ? 4 : selected;
+  const waiting = Object.values(state?.waiting ?? {}).reduce(
+    (a, b) => a + b,
+    0,
+  );
   const menu = !admin && page === 1 ? 4 : page;
   const nav = (
     <div className="nav">
@@ -302,6 +320,9 @@ function App() {
           >
             <Icon />
             {t}
+            {i === 6 && !!waiting && (
+              <em aria-label={"대기 " + waiting + "건"}>{waiting}</em>
+            )}
           </button>
         );
       })}
@@ -488,6 +509,11 @@ function App() {
             go={go}
             sub={sub}
             open={(sub) => open({ sub })}
+            see={(month) => {
+              if (!leave()) return;
+              set(null);
+              open({ month, page: 6 });
+            }}
             home={home}
             touch={() => {
               unsaved.current = true;
@@ -518,6 +544,7 @@ type Props = {
   go: (i: number) => void;
   sub?: string;
   open: (sub: string) => void;
+  see: (month: string) => void;
   touch: () => void;
   refresh: (to?: number) => Promise<void>;
   busy: boolean;
@@ -531,6 +558,7 @@ function Workspace({
   go,
   sub,
   open,
+  see,
   touch,
   refresh,
   busy,
@@ -567,7 +595,10 @@ function Workspace({
       request(next.requests[me] || empty());
   }, [state]);
   const { off, staff } = x;
-  const errors = admin && has ? issues(x, off) : [];
+  const broken = admin && draft ? quotaIssues(x, off) : [],
+    short = admin && draft ? shortDays(x, off) : [];
+  const reasonBox = useRef<HTMLDialogElement>(null);
+  const [reason, explain] = useState("");
   const patch = (delta: Partial<Plan>) => {
     edit({ ...x, ...delta });
     touch();
@@ -662,12 +693,14 @@ function Workspace({
                 </button>
               ) : (
                 <button
-                  disabled={!!errors.length}
+                  disabled={!!broken.length}
                   className="primary"
                   onClick={() =>
-                    confirm(
-                      "검토한 근무표를 직원에게 공개할까요? 공개 후에는 잠깁니다.",
-                    ) && run(() => commit("publish"))
+                    short.length
+                      ? reasonBox.current?.showModal()
+                      : confirm(
+                          "검토한 근무표를 직원에게 공개할까요? 공개 후에는 잠깁니다.",
+                        ) && run(() => commit("publish"))
                   }
                 >
                   <Send />
@@ -689,6 +722,44 @@ function Workspace({
           {notice}
         </p>
       )}
+      <dialog
+        ref={reasonBox}
+        className="staff-dialog"
+        aria-label="인원 부족 상태로 공개"
+      >
+        <div className="split">
+          <h2>인원이 부족한 날이 있어요</h2>
+          <button aria-label="닫기" onClick={() => reasonBox.current?.close()}>
+            <X />
+          </button>
+        </div>
+        <p>
+          {short
+            .map(
+              (d) =>
+                `${d}일 근무 ${x.staff.filter((e) => !off[e.id]?.includes(d)).length}명, 최소 ${needed(x, d)}명`,
+            )
+            .join(" / ")}
+        </p>
+        <label>
+          그대로 공개하는 사유 (관리자만 볼 수 있습니다)
+          <input
+            maxLength={240}
+            value={reason}
+            onChange={(e) => explain(e.target.value)}
+          />
+        </label>
+        <button
+          className="primary wide"
+          disabled={!reason.trim()}
+          onClick={() => {
+            reasonBox.current?.close();
+            void run(() => commit("publish", { reason }));
+          }}
+        >
+          사유를 남기고 공개
+        </button>
+      </dialog>
       {!admin && page === 1 && (
         <button className="back" onClick={() => go(4)}>
           <ChevronLeft />
@@ -738,7 +809,25 @@ function Workspace({
         <p className="lead">설정을 마치면 직원이 휴무를 신청할 수 있어요.</p>
       )}
       {admin && page === 4 ? (
-        <AdminHome plan={x} today={today()} go={go} schedule={schedule} />
+        <AdminHome
+          plan={x}
+          today={today()}
+          go={go}
+          schedule={schedule}
+          waiting={Object.values(state.waiting ?? {}).reduce(
+            (a, b) => a + b,
+            0,
+          )}
+        />
+      ) : admin && page === 6 ? (
+        <ChangeRequests
+          plan={x}
+          today={today()}
+          waiting={state.waiting}
+          see={see}
+          decide={(payload) => run(() => commit("decide", payload))}
+          fix={(payload) => run(() => commit("urgent", payload))}
+        />
       ) : admin && page === 3 ? (
         <Conditions
           plan={x}
@@ -843,7 +932,13 @@ function Workspace({
       ) : page === 4 ? (
         <StaffHome plan={x} me={me} today={today()} go={go} />
       ) : page === 5 ? (
-        <MyRequests plan={x} me={me} today={today()} go={go} />
+        <MyRequests
+          plan={x}
+          me={me}
+          today={today()}
+          go={go}
+          swap={(payload) => run(() => commit("swap", payload))}
+        />
       ) : page === 1 ? (
         <RequestFlow
           plan={x}
@@ -865,6 +960,12 @@ function Workspace({
           progress={requestProgress(x)}
           noReason={operator ? "사유는 관리자만 볼 수 있습니다" : "사유 없음"}
           actions={has ? null : buttons}
+          fix={
+            published
+              ? undefined
+              : (employee, day, on) =>
+                  run(() => commit("fix", { employee, day, on }))
+          }
         />
       ) : admin && (!has || tab === "requests") ? (
         <section className="card empty">
