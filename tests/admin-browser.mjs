@@ -50,6 +50,7 @@ try {
     assert.deepEqual(await p.locator(".nav button").allTextContents(), [
       "홈",
       "근무표",
+      "변경 요청",
       "직원 관리",
       "운영 설정",
       "휴무 신청",
@@ -114,7 +115,7 @@ try {
     await click("캘린더");
     await p.getByText("직원별 신청", { exact: false }).waitFor();
     await click("내 요청");
-    await p.getByText("근무 교환", { exact: true }).waitFor();
+    await p.getByText("휴무 교환", { exact: true }).waitFor();
     await fits();
     await click("홈");
     assert((await p.locator(".nav").boundingBox()).y < 100);

@@ -14,6 +14,7 @@ import {
   crowdedDays,
   days,
   dow,
+  isAway,
   issues,
   needed,
   quotaOff,
@@ -50,8 +51,7 @@ function Table({
   hot: number[];
   open: (d: number) => void;
 }) {
-  const working = (d: number) =>
-    x.staff.filter((e) => !x.off[e.id]?.includes(d));
+  const working = (d: number) => x.staff.filter((e) => !isAway(x, e.id, d));
   const mark = (d: number) =>
     (dow(x.month, d) > 5 ? "weekend " : "") +
     (dow(x.month, d) === 1 && d !== shown[0] ? "week-start " : "") +
@@ -110,6 +110,8 @@ function Table({
                     >
                       {rest ? (
                         <i className="rest">휴</i>
+                      ) : isAway(x, e.id, d) ? (
+                        <i className="gone">결근</i>
                       ) : wanted ? (
                         <i className="unmet">미반영</i>
                       ) : null}
@@ -176,7 +178,7 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
   const active = staff.filter((e) => !filter || filter === e.id);
   const requests = (e: Person) => x.requests[e.id]?.dates ?? [];
   const people = (n: number) =>
-    staff.filter((e) => (has ? off[e.id] : requests(e))?.includes(n));
+    staff.filter((e) => (has ? isAway(x, e.id, n) : requests(e).includes(n)));
   const crowd = (n: number) => {
     const count =
       staff.filter((e) => requests(e).includes(n)).length + "명 신청";
@@ -433,6 +435,7 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
                   </p>
                 </div>
               </div>
+              {x.exception && <p>인원 부족으로 남긴 사유: {x.exception}</p>}
               {errors.length ? (
                 <p className="warn">{errors.join(", ")}</p>
               ) : (
@@ -539,7 +542,11 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
                   });
                 }}
               >
-                {off[e.id]?.includes(d) ? "휴무" : "근무"}
+                {off[e.id]?.includes(d)
+                  ? "휴무"
+                  : isAway(x, e.id, d)
+                    ? "결근"
+                    : "근무"}
               </button>
             )}
           </div>

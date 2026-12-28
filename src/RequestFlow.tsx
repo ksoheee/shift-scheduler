@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { Heart, LockKeyhole } from "lucide-react";
 import { Results } from "./StaffHome";
-import { days, dow, workflow, type Plan, type RequestData } from "./domain";
+import {
+  days,
+  dow,
+  fixedDays,
+  workflow,
+  type Plan,
+  type RequestData,
+} from "./domain";
 
 const labels = ["월", "화", "수", "목", "금", "토", "일"];
 const toggle = (a: number[], n: number) =>
@@ -73,7 +80,8 @@ export function RequestFlow({
       return say(`월 휴무 ${limit}일까지만 신청할 수 있습니다.`);
     const notes = { ...r.notes };
     delete notes[d];
-    set({ ...r, dates: toggle(r.dates, d), notes });
+    const must = (r.must ?? []).filter((n) => n !== d);
+    set({ ...r, dates: toggle(r.dates, d), notes, must });
     say("");
   }
   const review = (r: RequestData) => (
@@ -88,7 +96,8 @@ export function RequestFlow({
           {r.dates.length
             ? r.dates.map((d) => (
                 <div key={d}>
-                  <b>{label(d)}</b>{" "}
+                  <b>{label(d)}</b> {r.must?.includes(d) && "꼭 쉬어야 함 "}
+                  {fixedDays(x, me).includes(d) && "(고정됨) "}
                   {x.mandatory.includes(d)
                     ? "전원 출근으로 변경됨 (기존 신청 보존)"
                     : r.notes[d]}
@@ -129,7 +138,7 @@ export function RequestFlow({
             <div>
               <b>가능하면 쉬고 싶은 요일이에요</b>
               <p>
-                여러 개를 고를 수 있어요. 주차별 균등 분배와 특정 날짜 신청보다
+                여러 개를 고를 수 있어요. 특정 날짜 신청과 주차별 균등 분배보다
                 나중에 반영되므로, 꼭 쉬어야 하는 날은 다음 단계에서 날짜로
                 신청해 주세요.
               </p>
@@ -211,9 +220,10 @@ export function RequestFlow({
           {r.dates
             .filter((d) => !x.mandatory.includes(d))
             .map((d) => (
-              <label className="reason" key={d}>
+              <div className="reason" key={d}>
                 {label(d)}
                 <input
+                  aria-label={label(d) + " 사유"}
                   maxLength={240}
                   placeholder="사유 (선택, 관리자만 조회)"
                   value={r.notes[d] || ""}
@@ -221,8 +231,25 @@ export function RequestFlow({
                     set({ ...r, notes: { ...r.notes, [d]: e.target.value } })
                   }
                 />
-              </label>
+                <label className="must-check">
+                  <input
+                    type="checkbox"
+                    aria-label={label(d) + " 꼭 쉬어야 함"}
+                    checked={!!r.must?.includes(d)}
+                    onChange={() =>
+                      set({ ...r, must: toggle(r.must ?? [], d) })
+                    }
+                  />
+                  꼭 쉬어야 함
+                </label>
+              </div>
             ))}
+          {!!r.dates.length && (
+            <small>
+              꼭 쉬어야 함으로 표시한 날은 관리자가 확인해 고정하면 반드시
+              휴무가 됩니다.
+            </small>
+          )}
           <div className="flow-buttons">
             <button className="outline" onClick={() => history.back()}>
               이전

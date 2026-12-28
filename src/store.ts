@@ -4,8 +4,11 @@ import {
   crowdedDays,
   initial,
   sample,
+  change,
   shift,
-  issues,
+  quotaIssues,
+  shortDays,
+  type ChangeAction,
   type Plan,
   type Person,
 } from "./domain";
@@ -30,6 +33,8 @@ export type State = {
   me: string;
   team: Person[];
   plan: Plan | null;
+  // 월별로 처리하지 않은 교환 요청 수. 관리자에게만 온다.
+  waiting?: Record<string, number>;
 };
 export const today = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(
@@ -155,6 +160,19 @@ export async function load(m: string, who: string): Promise<State> {
     delete visible.overrides;
     delete visible.season;
     delete visible.seasonMin;
+    delete visible.exception;
+    // 다른 직원의 결근은 휴무로만 보이고 사유와 차감 여부는 보내지 않는다.
+    for (const id in plan.absent)
+      if (id !== who)
+        plan.off[id] = [...(plan.off[id] ?? []), ...plan.absent[id]];
+    plan.absent = { [who]: plan.absent?.[who] ?? [] };
+    plan.fixed = { [who]: plan.fixed?.[who] ?? [] };
+    plan.swaps = plan.swaps?.filter((s) => [s.from, s.to].includes(who));
+    plan.changes = plan.changes
+      ?.filter((c) => [c.absent, c.cover].includes(who))
+      .map(({ reason, charged, ...c }) =>
+        c.absent === who ? { ...c, charged } : c,
+      );
     plan.staff = plan.staff.map((e) =>
       e.id === who ? e : ({ id: e.id, name: e.name } as Person),
     );
@@ -168,7 +186,14 @@ export async function load(m: string, who: string): Promise<State> {
   }
   // 체험용 관리자는 매니저 강민서를 겸한다.
   const admin = who === "admin";
-  return { me: admin ? "A" : who, admin, team, plan };
+  const waits = plan.swaps?.filter((s) => s.status === "wait").length;
+  return {
+    me: admin ? "A" : who,
+    admin,
+    team,
+    plan,
+    ...(admin && waits ? { waiting: { [m]: waits } } : {}),
+  };
 }
 // 홈은 다음 달을 보여 준다. 관리자가 이번 달을 아직 공개하지 않았거나
 // 직원의 다음 달 일정이 없으면 이번 달을 보여 준다.
@@ -182,7 +207,13 @@ export async function loadHome(who: string) {
     : { month: next, state };
 }
 export type Action =
-  "conditions" | "open" | "close" | "request" | "draft" | "publish";
+  | "conditions"
+  | "open"
+  | "close"
+  | "request"
+  | "draft"
+  | "publish"
+  | ChangeAction;
 export async function save(
   x: Plan,
   me: string,
@@ -191,6 +222,15 @@ export async function save(
 ) {
   if (db) {
     if (session) {
+      if (action === "swap") {
+        const { error } = await db.rpc("staff_swap", {
+          m: x.month,
+          payload,
+          session_token: session,
+        });
+        if (error) throw error;
+        return;
+      }
       if (action !== "request") throw Error("관리자 전용");
       const { error } = await db.rpc("staff_request", {
         m: x.month,
@@ -221,8 +261,16 @@ export async function save(
   if (action === "conditions") {
     if (p.phase !== "closed" && p.phase !== "open")
       throw Error("자동 편성 후에는 조건을 변경할 수 없습니다.");
-    const { start, end, min, season, seasonMin, mandatory, overrides } =
-      payload as Plan;
+    const {
+      start,
+      end,
+      min,
+      season,
+      seasonMin,
+      mandatory,
+      overrides,
+      swapDays,
+    } = payload as Plan;
     Object.assign(p, {
       start,
       end,
@@ -231,6 +279,7 @@ export async function save(
       seasonMin,
       mandatory,
       overrides,
+      swapDays,
     });
   }
   if (action === "close") p.phase = "closed";
@@ -254,9 +303,15 @@ export async function save(
     p.phase = "draft";
   }
   if (action === "publish") {
-    if (issues(p, p.off).length) throw Error("편성 오류");
+    const { reason } = payload as { reason?: string };
+    if (quotaIssues(p, p.off).length) throw Error("편성 오류");
+    if (shortDays(p, p.off).length && !reason?.trim())
+      throw Error("인원이 부족한 날이 있습니다. 사유를 입력하세요.");
+    p.exception = reason?.trim();
     p.phase = "published";
   }
+  if (["fix", "swap", "decide", "urgent"].includes(action))
+    Object.assign(p, change(p, me, action as ChangeAction, payload, today()));
   p.version++;
   localStorage.setItem(storage(p.month), JSON.stringify(p));
 }
