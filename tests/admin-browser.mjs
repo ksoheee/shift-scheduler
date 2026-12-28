@@ -92,11 +92,11 @@ try {
       await p.locator(".day-grid button[aria-label$='일 9명']").count(),
       31,
     );
-    await p.getByText(/편성 불가 · 아래/).waitFor();
+    await p.getByText(/편성 불가\. 아래/).waitFor();
     await min.fill("5");
     if (width === 1360) {
       await click("사전 검증");
-      await p.getByText(/편성 가능 · 모든/).waitFor({ timeout: 32000 });
+      await p.getByText(/편성 가능\. 모든/).waitFor({ timeout: 32000 });
       await min.fill("4");
       await p.getByText("인원 조건을 충족해요").waitFor();
     }

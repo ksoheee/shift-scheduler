@@ -5,10 +5,12 @@ import {
   dow,
   needed,
   roleNames,
+  shortDate,
   type Plan,
   type requestProgress,
 } from "./domain";
 import { today } from "./store";
+import { quotaText } from "./StaffRow";
 import "./intake.css";
 
 const weekdays = " 월화수목금토일";
@@ -24,20 +26,27 @@ type Props = {
 };
 export function RequestStatus({ plan: x, progress, actions }: Props) {
   const [day, select] = useState<number | null>(null);
+  const [who, person] = useState<string | null>(null);
   const [feedback, setFeedback] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const { missing, submitted, days: rows } = progress;
   const crowded = rows.filter((r) => r.excess);
+  const isCrowded = (d: number) => crowded.some((r) => r.day === d);
   const closed = x.phase !== "open";
   const month = Number(x.month.slice(5));
-  const deadline = dateLabel(x.end.slice(0, 7), Number(x.end.slice(-2)));
   const message =
     month + "월 휴무 신청을 " + x.end + "까지 개인 링크에서 제출해 주세요.";
   function show(d: number | null) {
     select(d);
+    person(null);
     setFeedback("");
     dialog.current?.showModal();
   }
+  function showPerson(id: string) {
+    show(null);
+    person(id);
+  }
+  const chosen = x.staff.find((p) => p.id === who);
   const count = (
     <h2>
       {submitted} / {x.staff.length}명 제출
@@ -57,8 +66,8 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
         <div>
           <strong>
             {closed
-              ? "신청 마감 · 원본 보기"
-              : "신청 받는 중 · " + deadline + " 마감"}
+              ? "신청 마감, 직원이 낸 원본"
+              : "신청 받는 중, " + shortDate(x.end) + " 마감"}
           </strong>
           {count}
           <div className="intake-names">
@@ -100,7 +109,9 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
               <span>{r.capacity}명</span>
               <b>+{r.excess}명</b>
               {r.manager && (
-                <small>매니저 전원 신청 · 최소 1명 근무 필요</small>
+                <small>
+                  매니저가 모두 신청했어요. 최소 1명은 근무해야 해요.
+                </small>
               )}
             </button>
           ))}
@@ -118,7 +129,7 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
                 <th>직원</th>
                 <th>상태</th>
                 <th>선호 요일</th>
-                <th>특정 날짜 · 사유</th>
+                <th>신청 날짜</th>
               </tr>
             </thead>
             <tbody>
@@ -129,10 +140,7 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
                     <td>
                       <b>{p.name}</b>
                       <small>
-                        {roleNames[p.role]} ·{" "}
-                        {p.role === "part"
-                          ? "주 " + p.quota + "회 근무"
-                          : "휴무 " + p.quota + "회"}
+                        {roleNames[p.role]}, {quotaText(p)}
                       </small>
                     </td>
                     <td>
@@ -140,22 +148,27 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
                     </td>
                     <td>{r?.pref.map((n) => weekdays[n]).join(", ") || "—"}</td>
                     <td>
-                      {r?.dates.length
-                        ? r.dates.map((d) => (
-                            <div key={d}>
-                              <button onClick={() => show(d)}>
-                                {month}/{d}
-                                {crowded.some((row) => row.day === d) && (
-                                  <TriangleAlert
-                                    size={14}
-                                    aria-label="신청 몰림"
-                                  />
-                                )}
-                              </button>{" "}
-                              {r.notes[d] || "사유 없음"}
-                            </div>
-                          ))
-                        : "—"}
+                      {r?.dates.length ? (
+                        <div className="date-count">
+                          <span>
+                            {r.dates.length}일
+                            {r.dates.some(isCrowded) && (
+                              <TriangleAlert
+                                size={14}
+                                aria-label="신청이 몰린 날짜 포함"
+                              />
+                            )}
+                          </span>
+                          <button
+                            aria-label={p.name + " 신청 상세보기"}
+                            onClick={() => showPerson(p.id)}
+                          >
+                            상세보기
+                          </button>
+                        </div>
+                      ) : (
+                        "—"
+                      )}
                     </td>
                   </tr>
                 );
@@ -199,18 +212,34 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
       </div>
       <dialog ref={dialog}>
         <div className="intake-summary">
-          <h2>{day ? dateLabel(x.month, day) + " 신청자" : "미신청자 알림"}</h2>
+          <h2>
+            {chosen
+              ? chosen.name + "님의 휴무 신청"
+              : day
+                ? dateLabel(x.month, day) + " 신청자"
+                : "미신청자 알림"}
+          </h2>
           <button aria-label="닫기" onClick={() => dialog.current?.close()}>
             <X />
           </button>
         </div>
-        {day ? (
+        {chosen ? (
+          <ul className="person-dates">
+            {x.requests[chosen.id].dates.map((d) => (
+              <li key={d}>
+                <b>{dateLabel(x.month, d)}</b>
+                <span>{x.requests[chosen.id].notes[d] || "사유 없음"}</span>
+                {isCrowded(d) && <em>신청 몰림</em>}
+              </li>
+            ))}
+          </ul>
+        ) : day ? (
           <>
             <p>
               {x.mandatory.includes(day)
                 ? "전원 출근일"
-                : "최소 근무 " + needed(x, day) + "명"}{" "}
-              · 휴무 가능{" "}
+                : "최소 근무 " + needed(x, day) + "명"}
+              , 휴무 가능{" "}
               {detail?.capacity ??
                 Math.max(0, x.staff.length - Math.max(1, needed(x, day)))}
               명
@@ -221,7 +250,7 @@ export function RequestStatus({ plan: x, progress, actions }: Props) {
                 .map((p) => (
                   <p className="applicant" key={p.id}>
                     <b>
-                      {p.name} · {roleNames[p.role]}
+                      {p.name} ({roleNames[p.role]})
                     </b>{" "}
                     {x.requests[p.id].notes[day] || "사유 없음"}
                   </p>

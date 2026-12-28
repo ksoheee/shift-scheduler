@@ -1,5 +1,5 @@
 import { ArrowRight, CalendarDays, Users } from "lucide-react";
-import { workflow, type Plan } from "./domain";
+import { shortDate, workflow, type Plan } from "./domain";
 
 export function AdminHome({
   plan,
@@ -21,19 +21,23 @@ export function AdminHome({
       <div className="home-lead">
         <div>
           <strong>지금 할 일</strong>
-          <h2>{current.title}</h2>
+          <h2>
+            {current.key === "ready"
+              ? `휴무 신청은 ${shortDate(plan.start)}에 시작해요`
+              : current.title}
+          </h2>
           <p>
             {plan.phase === "setup"
               ? "참여 직원과 최소 근무 인원을 정하고 편성 가능 여부를 확인하세요."
               : intake
                 ? `참여 직원 ${plan.staff.length}명 중 ${plan.staff.length - missing.length}명이 제출했습니다.`
                 : current.key === "ready"
-                  ? plan.start + "부터 직원이 휴무를 신청할 수 있습니다."
+                  ? `신청 마감은 ${shortDate(plan.end)}이에요. 시작 전에 참여 직원과 근무 조건을 확인하세요.`
                   : current.key === "draft"
                     ? "신청 반영 결과와 근무 조건을 확인한 뒤 공개하세요."
                     : current.key === "closed"
                       ? "신청 원본은 보존되며 공개 전까지 초안은 관리자에게만 보입니다."
-                      : "근무표에서 날짜별 출근·휴무 명단을 확인할 수 있습니다."}
+                      : "근무표에서 날짜별 출근과 휴무 명단을 확인할 수 있습니다."}
           </p>
           <div className="home-actions">
             <button
@@ -58,7 +62,7 @@ export function AdminHome({
       {intake && (
         <p className="missing-list">
           <b>미신청 {missing.length}명</b>{" "}
-          {missing.map((p) => p.name).join(" · ") || "모두 제출했습니다."}
+          {missing.map((p) => p.name).join(", ") || "모두 제출했습니다."}
         </p>
       )}
       <div className="home-links">
@@ -70,7 +74,7 @@ export function AdminHome({
           <CalendarDays />
           {plan.phase === "setup"
             ? "신청 기간 설정"
-            : plan.start + " ~ " + plan.end}
+            : shortDate(plan.start) + " ~ " + shortDate(plan.end)}
           <ArrowRight />
         </button>
       </div>

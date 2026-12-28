@@ -88,8 +88,11 @@
   gap: 8px;
   margin-top: 18px;
 }
-.home-actions button {
+.home-lead .home-actions button {
+  min-width: 152px;
+  margin: 0;
   padding: 14px 20px;
+  font-size: 14px;
 }
 .my-results {
   list-style: none;

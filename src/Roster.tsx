@@ -90,12 +90,15 @@ function Table({
                   return (
                     <td
                       key={d}
-                      className={
-                        mark(d) + (rest ? "rest" : wanted ? "unmet" : "")
-                      }
+                      className={mark(d)}
+                      title={rest && wanted ? "신청한 휴무" : undefined}
                       onClick={() => open(d)}
                     >
-                      {rest ? (wanted ? "휴✓" : "휴") : wanted ? "신청" : ""}
+                      {rest ? (
+                        <i className="rest">휴</i>
+                      ) : wanted ? (
+                        <i className="unmet">미반영</i>
+                      ) : null}
                     </td>
                   );
                 })}
@@ -110,7 +113,7 @@ function Table({
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row">{admin ? "근무 / 최소" : "근무 인원"}</th>
+            <th scope="row">{admin ? "근무/최소" : "근무 인원"}</th>
             {shown.map((d) => {
               const n = working(d).length;
               return (
@@ -334,18 +337,18 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
         {view === "table" ? (
           <div className="legend table-legend">
             <span>
-              <i className="rest" />휴 = 휴무
+              <i className="rest" />
+              휴무
             </span>
-            <span>휴✓ = 신청 반영</span>
             <span>
               <i className="unmet" />
-              신청 = 미반영 신청
+              휴무 신청 미반영
             </span>
             <span>
               <i className="all-work" />
               전원 출근일
             </span>
-            {admin && <span className="danger">빨간 칸 = 조건 위반</span>}
+            {admin && <span className="danger">빨간 숫자는 인원 부족</span>}
           </div>
         ) : (
           <div className="legend">
@@ -353,7 +356,7 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
               <i />
               {has ? "휴무 직원" : "휴무 신청자"}
             </span>
-            {has && <span>우측 숫자 · 근무 인원</span>}
+            {has && <span>오른쪽 숫자는 근무 인원</span>}
             <span>
               <LockKeyhole />
               전원 출근
@@ -388,7 +391,7 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
                 </div>
               </div>
               {errors.length ? (
-                <p className="warn">{errors.join(" · ")}</p>
+                <p className="warn">{errors.join(", ")}</p>
               ) : (
                 <div className="ok">
                   <CheckCircle2 />
@@ -398,7 +401,7 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
             </section>
             <section className="card panel">
               <h2>
-                미반영 신청 <em>{missed.length}</em>
+                휴무 신청 미반영 <em>{missed.length}</em>
               </h2>
               {missed.map(({ e, n }) => (
                 <button className="item" key={e.id + n} onClick={() => open(n)}>
@@ -439,7 +442,7 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
       <dialog ref={dialog}>
         <div className="split">
           <h2>
-            {Number(m.slice(5))}월 {d}일 · {has ? "근무표" : "휴무 신청"}
+            {Number(m.slice(5))}월 {d}일 {has ? "근무표" : "휴무 신청"}
           </h2>
           <button aria-label="닫기" onClick={() => dialog.current?.close()}>
             <X />
@@ -447,7 +450,7 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
         </div>
         <p>
           {admin && "최소 " + needed(x, d) + "명 근무 "}
-          {x.mandatory.includes(d) && "· 전원 출근"}
+          {x.mandatory.includes(d) && "(전원 출근)"}
         </p>
         {staff.map((e) => (
           <div key={e.id} className="item">
@@ -476,7 +479,7 @@ export function Roster({ plan: x, admin, me, actions, edit }: Props) {
             )}
           </div>
         ))}
-        {edit && <p>근무·휴무를 눌러 수정한 후 초안을 저장하세요.</p>}
+        {edit && <p>근무나 휴무를 눌러 수정한 후 초안을 저장하세요.</p>}
         <button
           className="primary wide"
           onClick={() => dialog.current?.close()}

@@ -1,5 +1,6 @@
 import { ArrowRight, CalendarDays } from "lucide-react";
-import { dow, empty, workflow, type Plan } from "./domain";
+import { dow, empty, shortDate, workflow, type Plan } from "./domain";
+import { quotaText } from "./StaffRow";
 
 const weekdays = " 월화수목금토일";
 type Props = { plan: Plan; me: string; today: string; go: (i: number) => void };
@@ -40,22 +41,22 @@ export function StaffHome({ plan, me, today, go }: Props) {
   const view =
     key === "ready"
       ? {
-          title: `${month}월 휴무 신청은 ${plan.start}에 시작해요`,
-          text: `신청 기간 ${plan.start} ~ ${plan.end}`,
+          title: `${month}월 휴무 신청은 ${shortDate(plan.start)}에 시작해요`,
+          text: `신청 마감은 ${shortDate(plan.end)}이에요.`,
         }
       : key === "open"
         ? {
             title: sent
               ? "신청했어요. 마감 전까지 고칠 수 있어요"
               : `${month}월 휴무를 신청해 주세요`,
-            text: `${plan.end}까지 신청할 수 있습니다.`,
+            text: `${shortDate(plan.end)}까지 신청할 수 있습니다.`,
             button: sent ? "신청 내용 고치기" : "휴무 신청하기",
             page: 1,
           }
         : off
           ? {
               title: `${month}월 근무표가 확정됐어요`,
-              text: `내 휴무 ${off.length}일 · 날짜 신청 ${request.dates.length}건 중 ${applied}건 반영`,
+              text: `내 휴무 ${off.length}일, 날짜 신청 ${request.dates.length}건 중 ${applied}건 반영`,
               button: "전체 근무표 보기",
               page: 0,
             }
@@ -72,10 +73,7 @@ export function StaffHome({ plan, me, today, go }: Props) {
       <div className="home-lead">
         <div>
           <strong>
-            {person.name}님 ·{" "}
-            {person.role === "part"
-              ? `주 ${person.quota}회 출근`
-              : `월 휴무 ${person.quota}일`}
+            {person.name}님, {quotaText(person)}
           </strong>
           <h2>{view.title}</h2>
           <p>{view.text}</p>
@@ -93,7 +91,7 @@ export function StaffHome({ plan, me, today, go }: Props) {
       </div>
       {off && (
         <div className="missing-list">
-          <b>내 휴무일</b> {off.map(label).join(" · ") || "없음"}
+          <b>내 휴무일</b> {off.map(label).join(", ") || "없음"}
         </div>
       )}
       {sent && (

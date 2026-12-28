@@ -1,12 +1,6 @@
 import { crowded, example, past } from "./example";
 import { createClient } from "@supabase/supabase-js";
-import {
-  initial,
-  sample,
-  issues,
-  type Plan,
-  type Person,
-} from "./domain";
+import { initial, sample, issues, type Plan, type Person } from "./domain";
 const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export const invite = location.hash.startsWith("#staff=")
@@ -37,8 +31,8 @@ export const scenarios = {
   ready: "신청 시작 전",
   open: "신청 받는 중",
   crowded: "신청이 몰린 경우",
-  closed: "신청 마감 · 편성 전",
-  draft: "자동 편성 후 · 확정 전",
+  closed: "신청 마감, 편성 전",
+  draft: "자동 편성 후, 확정 전",
   published: "확정 근무표",
   infeasible: "편성 불가 (인원 부족)",
   unknown: "판정 불가 (시간 초과 흉내)",

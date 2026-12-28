@@ -65,7 +65,7 @@ try {
     await p.keyboard.press("Escape");
     p.on("dialog", (d) => d.accept());
     await click("신청 마감");
-    await p.getByText("신청 마감 · 원본 보기").waitFor();
+    await p.getByText("신청 마감, 직원이 낸 원본").waitFor();
     await p.getByRole("button", { name: "자동 편성", exact: true }).waitFor();
     await p.getByLabel("체험 계정").selectOption("C");
     await p.getByText(/근무표를 만들고 있어요/).waitFor();

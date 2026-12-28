@@ -18,6 +18,7 @@ import {
   needed,
   preflight,
   roleNames,
+  shortDate,
   type checkResult,
   type Plan,
 } from "./domain";
@@ -247,7 +248,7 @@ export function Conditions({
                   {c.ok ? <Check /> : <AlertCircle />}
                   <span>
                     {c.label}
-                    {!c.ok && " · " + c.help}
+                    {!c.ok && ": " + c.help}
                   </span>
                 </div>
               ))}
@@ -371,17 +372,13 @@ function Summary({ plan: x, edit }: { plan: Plan; edit: () => void }) {
   const r = preflight(x);
   const locked = x.phase === "draft" || x.phase === "published";
   const month = Number(x.month.slice(5));
-  const date = (s: string) => {
-    const [, m, d] = s.split("-").map(Number);
-    return `${m}/${d}(${labels[dow(s.slice(0, 7), d) - 1]})`;
-  };
   const roles = (["manager", "staff", "part"] as const)
     .map(
       (role) => [role, x.staff.filter((e) => e.role === role).length] as const,
     )
     .filter(([, n]) => n)
     .map(([role, n]) => roleNames[role] + " " + n)
-    .join(" · ");
+    .join(", ");
   const custom = Object.entries(x.overrides).filter(
     ([d]) => !x.mandatory.includes(+d),
   );
@@ -407,9 +404,7 @@ function Summary({ plan: x, edit }: { plan: Plan; edit: () => void }) {
             <b>하루 {x.min}명</b>{" "}
             <small>({x.season === "peak" ? "성수기" : "비수기"})</small>
             {custom.length > 0 && (
-              <p>
-                {custom.map(([d, n]) => `${month}/${d} ${n}명`).join(" · ")}
-              </p>
+              <p>{custom.map(([d, n]) => `${month}/${d} ${n}명`).join(", ")}</p>
             )}
           </dd>
         </div>
@@ -425,7 +420,7 @@ function Summary({ plan: x, edit }: { plan: Plan; edit: () => void }) {
           <dt>휴무 신청 기간</dt>
           <dd>
             <b>
-              {date(x.start)} ~ {date(x.end)}
+              {shortDate(x.start)} ~ {shortDate(x.end)}
             </b>
           </dd>
         </div>
@@ -444,7 +439,7 @@ function Summary({ plan: x, edit }: { plan: Plan; edit: () => void }) {
                 : r.message}
             </b>
             <p>
-              필요 {r.required}인일 · 확보 {r.available}인일
+              필요 {r.required}인일, 확보 {r.available}인일
             </p>
           </dd>
         </div>

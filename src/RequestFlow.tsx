@@ -98,7 +98,7 @@ export function RequestFlow({
   return (
     <section className="card request-flow">
       <span className="step">
-        {person.name}님 · {step ? `${step} / 3` : "제출 완료"}
+        {person.name}님 {step ? `${step} / 3` : "제출 완료"}
       </span>
       {step === 0 && (
         <>
@@ -206,7 +206,7 @@ export function RequestFlow({
                 {label(d)}
                 <input
                   maxLength={240}
-                  placeholder="사유 (선택 · 관리자만 조회)"
+                  placeholder="사유 (선택, 관리자만 조회)"
                   value={r.notes[d] || ""}
                   onChange={(e) =>
                     set({ ...r, notes: { ...r.notes, [d]: e.target.value } })

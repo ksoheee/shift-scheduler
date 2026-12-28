@@ -279,15 +279,6 @@
   margin-left: 6px;
 }
 
-.history {
-  margin-bottom: 16px;
-}
-.history label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-weight: 600;
-}
 .check-note {
   margin-top: 12px;
 }

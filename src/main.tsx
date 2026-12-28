@@ -1,6 +1,6 @@
 import { Conditions } from "./Conditions";
-import { History } from "./History";
 import { Roster } from "./Roster";
+import { StaffRow } from "./StaffRow";
 import { RequestFlow } from "./RequestFlow";
 import "./conditions.css";
 import { AdminHome } from "./AdminHome";
@@ -31,7 +31,6 @@ import {
   ClipboardList,
   ArrowRight,
   Plus,
-  Trash2,
   House,
 } from "lucide-react";
 import {
@@ -46,7 +45,6 @@ import {
   solve,
   empty,
   requestProgress,
-  roleNames,
   type Plan,
   type RequestData,
   type Person,
@@ -270,7 +268,7 @@ function App() {
             >
               처음부터
             </button>
-            <small>가상 직원 8명 · 이 브라우저에만 저장</small>
+            <small>가상 직원 8명, 이 브라우저에만 저장</small>
           </div>
         )}
         <div className="heading">
@@ -375,7 +373,7 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
     published = x.phase === "published",
     setup = x.phase === "setup",
     has = draft || published;
-  const [tab, choose] = useState<"roster" | "requests" | "past">(
+  const [tab, choose] = useState<"roster" | "requests">(
     has ? "roster" : "requests",
   );
   const { off, staff } = x;
@@ -496,7 +494,6 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
             [
               ["roster", "근무표"],
               ["requests", "신청 현황"],
-              ["past", "지난 근무표"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -543,7 +540,7 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
         />
       ) : page === 2 && admin ? (
         <div className="card config">
-          {page === 2 && db && (
+          {db && (
             <Accounts
               setup={setup}
               onChange={(person, action) => {
@@ -558,64 +555,35 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
               }}
             />
           )}
-          <h2>
-            {page === 2
-              ? `월별 참여 직원 · ${staff.length}명`
-              : "월별 운영 조건"}
-          </h2>
-          {setup && (
-            <p>설정과 직원 변경은 검증 후 접수 설정 시 함께 저장됩니다.</p>
-          )}
-          {!setup && <p>접수를 시작한 달의 참여 직원은 변경할 수 없습니다.</p>}
+          <h2>이 달 참여 직원 {staff.length}명</h2>
+          <p>
+            {setup
+              ? "변경한 내용은 운영 설정에서 근무 조건 설정을 완료할 때 함께 저장됩니다."
+              : "휴무 신청을 받기 시작한 달은 참여 직원을 바꿀 수 없습니다."}
+          </p>
           <fieldset disabled={!setup}>
             {staff.map((e) => (
-              <div className="staffrow" key={e.id}>
-                <b>{e.name}</b>
-                <select
-                  aria-label="직책"
-                  value={e.role}
-                  onChange={(ev) =>
-                    update(e, {
-                      role: ev.target.value as Person["role"],
-                      quota: ev.target.value === "part" ? 3 : 8,
-                    })
-                  }
-                >
-                  {Object.entries(roleNames).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-                <label>
-                  {e.role === "part" ? "주 출근" : "월 휴무"}{" "}
-                  <input
-                    type="number"
-                    min="0"
-                    value={e.quota}
-                    onChange={(ev) => update(e, { quota: +ev.target.value })}
-                  />
-                </label>
-                <button
-                  title="월 참여 제외"
-                  onClick={() => patch({ staff: staff.filter((v) => v !== e) })}
-                >
-                  <Trash2 />
-                </button>
-              </div>
+              <StaffRow
+                key={e.id}
+                person={e}
+                locked={!setup}
+                save={(next) => update(e, next)}
+                remove={() => patch({ staff: staff.filter((v) => v !== e) })}
+              />
             ))}
-            {team
-              .filter((e) => !staff.some((a) => e.id === a.id))
-              .map((e) => (
-                <button
-                  key={e.id}
-                  onClick={() => patch({ staff: [...staff, e] })}
-                >
-                  <Plus />
-                  {e.name} 참여
-                </button>
-              ))}
-            {local && (
+            {setup &&
+              team
+                .filter((e) => !staff.some((a) => e.id === a.id))
+                .map((e) => (
+                  <button
+                    key={e.id}
+                    onClick={() => patch({ staff: [...staff, e] })}
+                  >
+                    <Plus />
+                    {e.name} 참여
+                  </button>
+                ))}
+            {local && setup && (
               <div className="flex">
                 <input
                   placeholder="직원 이름"
@@ -644,11 +612,11 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
                 </button>
               </div>
             )}
-            <button className="primary" onClick={() => go(3)}>
-              운영 설정으로
-              <ArrowRight />
-            </button>
           </fieldset>
+          <button className="primary" onClick={() => go(3)}>
+            운영 설정으로
+            <ArrowRight />
+          </button>
         </div>
       ) : page === 4 ? (
         <StaffHome plan={x} me={me} today={today()} go={go} />
@@ -664,8 +632,6 @@ function Workspace({ state, m, page, go, refresh, busy, wait }: Props) {
           set={request}
           submit={(r) => run(() => commit("request", r))}
         />
-      ) : admin && tab === "past" ? (
-        <History month={m} />
       ) : admin && tab === "requests" && !setup ? (
         <RequestStatus
           plan={x}

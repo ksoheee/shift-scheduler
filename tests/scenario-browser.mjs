@@ -11,10 +11,14 @@ const browser = await chromium.launch({
 // [상황, 홈 문구, 근무표 첫 화면 문구]
 const cases = [
   ["setup", "이번 달 근무 조건을 정해 주세요", "아직 휴무 신청을 받지 않아요"],
-  ["ready", "신청 기간과 참여 직원을 확인하세요", "휴무 신청 시작 전입니다"],
+  ["ready", /^휴무 신청은 .+에 시작해요$/, "휴무 신청 시작 전입니다"],
   ["open", "휴무 신청을 받고 있어요", "6 / 8명 제출"],
   ["crowded", "휴무 신청을 받고 있어요", "신청이 몰린 날짜 3일"],
-  ["closed", "신청을 바탕으로 근무표를 편성하세요", "신청 마감 · 원본 보기"],
+  [
+    "closed",
+    "신청을 바탕으로 근무표를 편성하세요",
+    "신청 마감, 직원이 낸 원본",
+  ],
   ["draft", "공개 전 근무표를 검토하세요", "편성 요약"],
   ["published", "직원에게 근무표를 공개했어요", "편성 요약"],
   ["infeasible", "이번 달 근무 조건을 정해 주세요", null],
@@ -56,15 +60,53 @@ async function check(width) {
   for (const [scenario, home, roster] of cases) {
     await p.getByLabel("체험할 상황").selectOption(scenario);
     await see(home);
+    assert(!/[·ㆍ・•]/.test(await p.locator("body").innerText()));
+    if (scenario === "closed") {
+      const [a, b] = await p
+        .locator(".home-actions button")
+        .evaluateAll((all) =>
+          all.map((e) => {
+            const { width, height } = e.getBoundingClientRect();
+            return width + "x" + height;
+          }),
+        );
+      assert.equal(a, b);
+    }
     await settled("home-" + scenario);
     await click("근무표");
     if (roster) await see(roster);
     await settled("roster-" + scenario);
+    if (scenario === "crowded") {
+      await click("도현우 신청 상세보기");
+      assert.equal(await p.locator("dialog[open] li").count(), 4);
+      await p.locator("dialog[open]").getByText("이사").waitFor();
+      await settled("detail");
+      await p.keyboard.press("Escape");
+    }
+    await click("직원 관리");
+    if (scenario === "setup") {
+      await see("월 휴무 4회");
+      await settled("staff");
+      await click("강민서 수정");
+      await p.getByLabel("월 휴무").fill("5");
+      await p.waitForFunction(
+        () =>
+          getComputedStyle(document.querySelector(".staffrow .primary"))
+            .backgroundColor === "rgb(40, 93, 224)",
+      );
+      await settled("staff-edit");
+      await click("저장");
+      await see("월 휴무 5회");
+      await click("한소율 삭제");
+      await see("이 달 참여 직원 7명");
+      await click("한소율 참여");
+    } else if (!["infeasible", "unknown"].includes(scenario))
+      assert.equal(await p.getByText("수정", { exact: true }).count(), 0);
     await click("운영 설정");
     const setup = ["setup", "infeasible", "unknown"].includes(scenario);
     assert.equal(await p.getByLabel("신청 시작일").count(), setup ? 1 : 0);
     if (scenario === "infeasible") {
-      await see("편성 불가 · 아래 조건을 조정하세요.");
+      await see("편성 불가. 아래 조건을 조정하세요.");
       await see("하루 최소 5명으로 조정");
       assert(
         await p
@@ -83,7 +125,7 @@ async function check(width) {
     if (scenario === "crowded") await see("1월 휴무를 신청했어요");
     await settled("request-" + scenario);
   }
-  // 확정 근무표: 표·주 단위·신청 원본·지난 근무표
+  // 확정 근무표: 표, 주 단위, 신청 원본, 지난 달
   await p.getByLabel("체험할 상황").selectOption("published");
   await see("직원에게 근무표를 공개했어요");
   await click("근무표");
@@ -99,9 +141,10 @@ async function check(width) {
   assert.equal(await p.locator(".roster-table thead th").count(), 9);
   await settled("table-week");
   await click("신청 현황");
-  await see("신청 마감 · 원본 보기");
-  await click("지난 근무표");
-  assert.equal(await p.locator("input[type=month]").inputValue(), "2026-11");
+  await see("신청 마감, 직원이 낸 원본");
+  // 지난 달은 월 이동으로 본다.
+  assert.equal(await p.getByText("지난 근무표").count(), 0);
+  await click("이전 달");
   await p.locator(".cal").waitFor();
   await see("필수 근무 조건 충족");
   await settled("past");
@@ -109,6 +152,7 @@ async function check(width) {
   await click("월 전체");
   assert.equal(await p.locator(".roster-table .violation").count(), 0);
   // 직원에게는 본인의 미반영 신청만 보이고 최소 인원은 보이지 않는다.
+  await click("다음 달");
   await p.getByLabel("체험 계정").selectOption("D");
   await click("캘린더");
   await click("표");
